@@ -1,0 +1,8 @@
+[
+  { "id": "power", "name": "力量", "stat": "atk", "values": [2, 4, 7], "desc": "攻击 +{v}" },
+  { "id": "guard", "name": "坚固", "stat": "def", "values": [1, 2, 4], "desc": "防御 +{v}" },
+  { "id": "vitality", "name": "活力", "stat": "hp", "values": [6, 12, 22], "desc": "生命 +{v}" },
+  { "id": "sharp", "name": "锐利", "stat": "crit", "values": [5, 9, 15], "desc": "暴击率 +{v}%" },
+  { "id": "swift", "name": "轻盈", "stat": "dodge", "values": [4, 7, 12], "desc": "闪避率 +{v}%" },
+  { "id": "ember", "name": "余烬", "stat": "fire", "values": [8, 15, 25], "desc": "火焰伤害 +{v}%" }
+]

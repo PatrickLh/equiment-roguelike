@@ -1,0 +1,64 @@
+[
+  {
+    "id": "fireball",
+    "name": "火球术",
+    "kind": "active",
+    "desc": "吐出火球，灼烧直线 {range} 格内的所有敌人，造成 {mult} 倍火焰伤害。",
+    "cooldown": 3,
+    "effect": { "type": "line", "range": 3, "element": "fire", "mult": 1.5 }
+  },
+  {
+    "id": "heavy_slash",
+    "name": "重斩",
+    "kind": "active",
+    "desc": "猛击面前一格的敌人，造成 {mult} 倍伤害，并将其击退 1 格。",
+    "cooldown": 4,
+    "effect": { "type": "adjacent", "element": "physical", "mult": 2.2, "knockback": 1 }
+  },
+  {
+    "id": "lightning",
+    "name": "雷电术",
+    "kind": "active",
+    "desc": "闪电贯穿直线 {range} 格，击中路径上的第一个敌人，造成 {mult} 倍雷电伤害。",
+    "cooldown": 3,
+    "effect": { "type": "line", "range": 4, "element": "lightning", "mult": 2.0, "firstOnly": true }
+  },
+  {
+    "id": "armor_pierce",
+    "name": "破甲突刺",
+    "kind": "active",
+    "desc": "刺穿直线 {range} 格内的敌人，造成 {mult} 倍伤害，无视防御。",
+    "cooldown": 3,
+    "effect": { "type": "line", "range": 2, "element": "physical", "mult": 1.6, "ignoreDef": true }
+  },
+  {
+    "id": "thorn_bind",
+    "name": "荆棘缠绕",
+    "kind": "active",
+    "desc": "荆棘缠住周围所有敌人，造成 {mult} 倍伤害，并使其 {stun} 回合无法行动。",
+    "cooldown": 6,
+    "effect": { "type": "around", "element": "physical", "mult": 0.8, "stun": 2 }
+  },
+  {
+    "id": "magma_slash",
+    "name": "熔岩斩",
+    "kind": "active",
+    "desc": "烈焰横扫周围所有敌人，造成 {mult} 倍火焰伤害，并点燃 {burn} 回合。",
+    "cooldown": 4,
+    "effect": { "type": "around", "element": "fire", "mult": 1.5, "burn": 3 }
+  },
+  {
+    "id": "swift_step",
+    "name": "疾风步",
+    "kind": "passive",
+    "desc": "身形轻快，闪避率 +{v}。",
+    "passive": { "type": "dodge", "value": 0.15, "perLevel": 0.05 }
+  },
+  {
+    "id": "iron_wall",
+    "name": "铁壁",
+    "kind": "passive",
+    "desc": "稳如磐石，受到的伤害降低 {v}。",
+    "passive": { "type": "damage_taken", "value": 0.1, "perLevel": 0.05 }
+  }
+]

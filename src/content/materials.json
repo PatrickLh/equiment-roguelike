@@ -1,0 +1,12 @@
+[
+  { "id": "wood", "name": "木材", "tier": 1, "color": "#a0714a", "shape": "wood" },
+  { "id": "slime_gel", "name": "史莱姆胶", "tier": 1, "color": "#7fe07f", "shape": "gem" },
+  { "id": "wolf_pelt", "name": "狼皮", "tier": 1, "color": "#c9b09a", "shape": "pelt" },
+  { "id": "iron_ore", "name": "铁矿石", "tier": 1, "color": "#d5d9e2", "shape": "ore" },
+  { "id": "rotroot_heart", "name": "腐根之心", "tier": 1, "color": "#d15fd1", "shape": "heart", "boss": true },
+  { "id": "mithril_ore", "name": "秘银矿石", "tier": 2, "color": "#8fd0ff", "shape": "ore" },
+  { "id": "bat_wing", "name": "蝙蝠翼", "tier": 2, "color": "#a888c8", "shape": "wing" },
+  { "id": "bone_shard", "name": "骷髅碎骨", "tier": 2, "color": "#efe6cf", "shape": "bone" },
+  { "id": "salamander_scale", "name": "火蜥蜴鳞", "tier": 2, "color": "#ff8a3c", "shape": "scale" },
+  { "id": "magma_core", "name": "熔岩核心", "tier": 2, "color": "#ff5533", "shape": "heart", "boss": true }
+]

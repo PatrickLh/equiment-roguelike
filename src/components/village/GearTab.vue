@@ -1,0 +1,453 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue'
+import { BLUEPRINTS, SKILLS } from '../../core/data'
+import { MAX_ACTIVE_SKILLS } from '../../core/formulas'
+import { contentUid, itemSkills, skillDesc } from '../../core/items'
+import { SLOT_NAMES, SLOT_TYPES } from '../../core/types'
+import type { Item, SkillInst, SlotType, SocketContent } from '../../core/types'
+import { availableActives } from '../../core/village'
+import { blueprintIcon, skillIcon, slotIcon } from '../../ui/icons'
+import { blueprintName, rarityName, socketDesc, socketIcon, socketLabel, socketTag, skillName, skillTag } from '../../ui/format'
+import { useController, view } from '../../ui/use'
+import ItemCard from '../ItemCard.vue'
+
+const c = useController()
+const { tab } = c
+// Index of the socket waiting for a part.
+const filling = ref<number | null>(null)
+const picker = ref<HTMLElement | null>(null)
+
+const slots = computed(() => SLOT_TYPES.map((slot) => ({ slot, item: c.v.equip[slot] ?? null })))
+const current = computed(() => {
+  const uid = view.gearUid
+  return slots.value.find((s) => s.item?.uid === uid) ?? slots.value.find((s) => s.item) ?? null
+})
+const item = computed(() => current.value?.item ?? null)
+
+watch(
+  () => item.value?.uid,
+  () => {
+    filling.value = null
+  },
+)
+
+// The part list opens below the item, which is often off-screen on a short display.
+watch(filling, async (index) => {
+  if (index === null) return
+  await nextTick()
+  picker.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+})
+
+function summary(it: Item): string {
+  const parts = [rarityName(it)]
+  const filled = it.sockets.filter((s) => s !== null).length
+  if (it.sockets.length) parts.push(`插孔 ${filled}/${it.sockets.length}`)
+  if (it.skill) parts.push(SKILLS[it.skill.id]?.name ?? '')
+  return parts.filter(Boolean).join(' · ')
+}
+
+// ---------- skills ----------
+
+const actives = computed(() => availableActives(c.v))
+const keyRows = computed(() => {
+  const used = c.v.enabled
+  return Array.from({ length: MAX_ACTIVE_SKILLS }, (_, i) => {
+    const uid = used[i]
+    const inst = uid === undefined ? undefined : actives.value.find((a) => a.uid === uid)
+    return { key: i + 1, inst: inst ?? null }
+  })
+})
+const idle = computed(() => actives.value.filter((a) => !c.v.enabled.includes(a.uid)))
+const full = computed(() => c.v.enabled.length >= MAX_ACTIVE_SKILLS)
+
+const passives = computed(() => {
+  const out: { icon: string; name: string; tag: string; desc: string; from: string }[] = []
+  for (const { item: it } of slots.value) {
+    if (!it) continue
+    const bp = BLUEPRINTS[it.bp]
+    if (bp?.trait.id) out.push({ icon: blueprintIcon(it.bp), name: bp.trait.name, tag: '固有', desc: bp.trait.desc, from: bp.name })
+    for (const s of itemSkills(it)) {
+      if (SKILLS[s.id]?.kind === 'passive') out.push({ icon: skillIcon(s.id), name: skillName(s), tag: '被动', desc: skillDesc(s.id, s.level), from: bp?.name ?? '' })
+    }
+  }
+  return out
+})
+
+const cooldown = (inst: SkillInst): number => SKILLS[inst.id]?.cooldown ?? 0
+
+// ---------- actions ----------
+
+function pick(uid: number | null, slot: SlotType): void {
+  if (uid === null) {
+    view.storeSlot = slot
+    view.storeUid = null
+    tab.value = 'store'
+    return
+  }
+  view.gearUid = uid
+}
+
+function fill(index: number, comp: SocketContent): void {
+  const it = item.value
+  if (!it) return
+  c.socket(it.uid, index, contentUid(comp))
+  filling.value = null
+}
+
+function take(index: number): void {
+  const it = item.value
+  if (it) c.unsocket(it.uid, index)
+}
+
+function unequip(): void {
+  const s = current.value
+  if (s) c.unequip(s.slot)
+}
+</script>
+
+<template>
+  <div class="gear">
+    <aside class="worn panel scroll">
+      <h3 class="section-title"><img class="px" :src="slotIcon('armor')" alt="">身上的装备</h3>
+      <button
+        v-for="s in slots"
+        :key="s.slot"
+        class="row"
+        :class="{ active: current?.slot === s.slot }"
+        @click="pick(s.item?.uid ?? null, s.slot)"
+      >
+        <span v-if="s.item" class="tile plain" :class="'r' + s.item.rarity">
+          <img class="px" :src="blueprintIcon(s.item.bp)" alt="">
+        </span>
+        <span v-else class="tile plain hollow"><img class="px" :src="slotIcon(s.slot)" alt=""></span>
+        <span class="text">
+          <b v-if="s.item" class="rt">{{ blueprintName(s.item.bp) }}</b>
+          <b v-else class="dim">{{ SLOT_NAMES[s.slot] }}：空</b>
+          <small v-if="s.item">{{ summary(s.item) }}</small>
+          <small v-else class="dim">去仓库挑一件</small>
+        </span>
+      </button>
+
+      <h3 class="section-title gap">
+        <img class="px" :src="skillIcon('fireball')" alt="">主动技能
+        <em>{{ c.v.enabled.length }} / {{ MAX_ACTIVE_SKILLS }}</em>
+      </h3>
+      <div class="keys">
+        <div v-for="row in keyRows" :key="row.key" class="key" :class="{ on: row.inst }">
+          <span class="num">{{ row.key }}</span>
+          <template v-if="row.inst">
+            <img class="px s32" :src="skillIcon(row.inst.id)" alt="">
+            <span class="text">
+              <b>{{ skillName(row.inst) }}</b>
+              <small>Lv.{{ row.inst.level }} · 冷却 {{ cooldown(row.inst) }} 回合</small>
+            </span>
+            <button class="btn icon ghost sm" title="关闭" aria-label="关闭" @click="c.toggleSkill(row.inst.uid)">✕</button>
+          </template>
+          <span v-else class="dim small">空</span>
+        </div>
+      </div>
+      <button v-for="a in idle" :key="a.uid" class="row" :disabled="full" @click="c.toggleSkill(a.uid)">
+        <span class="tile plain"><img class="px" :src="skillIcon(a.id)" alt=""></span>
+        <span class="text">
+          <b>{{ skillName(a) }} <em class="tag active">{{ skillTag(a.id) }}</em></b>
+          <small>Lv.{{ a.level }} · 冷却 {{ cooldown(a) }} 回合</small>
+          <small class="wrap">{{ skillDesc(a.id, a.level) }}</small>
+        </span>
+        <span class="btn sm">启用</span>
+      </button>
+      <p v-if="full && idle.length" class="dim small">最多同时启用 {{ MAX_ACTIVE_SKILLS }} 个，先关掉一个。</p>
+      <p v-if="!actives.length" class="dim small">身上还没有带主动技能的装备。</p>
+    </aside>
+
+    <section class="detail scroll">
+      <ItemCard v-if="item" :item="item">
+        <template #socket="{ content, index }">
+          <span v-if="content" class="hole filled">
+            <img class="px s16" :src="socketIcon(content)" alt="">
+            <span>
+              <b>{{ socketLabel(content) }} <em class="tag" :class="content.kind === 'affix' ? 'affix' : 'active'">{{ socketTag(content) }}</em></b>
+              <small>{{ socketDesc(content) }}</small>
+            </span>
+            <button class="btn sm" @click="take(index)">取出</button>
+          </span>
+          <button v-else class="hole open" :class="{ picking: filling === index }" @click="filling = filling === index ? null : index">
+            ＋ 镶嵌
+          </button>
+        </template>
+        <template #actions>
+          <button class="btn" @click="unequip">卸下</button>
+        </template>
+      </ItemCard>
+
+      <div v-if="item && filling !== null" ref="picker" class="picker panel">
+        <h3 class="section-title">镶进第 {{ filling + 1 }} 个插孔 <em>随时可以免费取出</em></h3>
+        <button v-for="comp in c.v.components" :key="contentUid(comp)" class="part" @click="fill(filling, comp)">
+          <span class="tile plain"><img class="px" :src="socketIcon(comp)" alt=""></span>
+          <span class="text">
+            <b>{{ socketLabel(comp) }} <em class="tag" :class="comp.kind === 'affix' ? 'affix' : 'active'">{{ socketTag(comp) }}</em></b>
+            <small>{{ socketDesc(comp) }}</small>
+          </span>
+        </button>
+        <p v-if="!c.v.components.length" class="dim small">配件盒是空的。拆解装备可以得到技能和词条。</p>
+        <button class="btn ghost sm" @click="filling = null">取消</button>
+      </div>
+
+      <p v-else-if="!item" class="empty panel">
+        <img class="px s64" :src="slotIcon('amulet')" alt="">
+        身上还没有装备。点左侧的部位去仓库挑一件。
+      </p>
+    </section>
+
+    <aside v-if="passives.length" class="traits panel scroll">
+      <h3 class="section-title"><img class="px" :src="skillIcon('iron_wall')" alt="">被动与固有特性</h3>
+      <div v-for="(p, i) in passives" :key="i" class="passive">
+        <img class="px s20" :src="p.icon" alt="">
+        <div>
+          <b>{{ p.name }} <em class="tag" :class="p.tag === '被动' ? 'passive' : 'done'">{{ p.tag }}</em></b>
+          <p>{{ p.desc }}</p>
+          <i>来自 {{ p.from }}</i>
+        </div>
+      </div>
+      <p class="dim small">被动技能穿着就生效，不占主动技能的名额。</p>
+    </aside>
+  </div>
+</template>
+
+<style scoped>
+.gear {
+  display: grid;
+  grid-template-areas: 'worn detail traits';
+  grid-template-columns: minmax(14rem, 19rem) minmax(0, 1fr) minmax(15rem, 20rem);
+  gap: 0.55rem;
+  height: 100%;
+  min-height: 0;
+}
+.worn {
+  grid-area: worn;
+}
+.detail {
+  grid-area: detail;
+}
+.traits {
+  grid-area: traits;
+}
+aside,
+section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-height: 0;
+  padding: 0.5rem;
+}
+.section-title em {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.86em;
+  font-style: normal;
+  font-weight: 400;
+}
+.section-title.gap {
+  margin-top: 0.7rem;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.2rem 0.3rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  text-align: left;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.row:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.05);
+}
+.row:disabled {
+  opacity: 0.5;
+}
+.row.active {
+  border-color: #b88a3a;
+  background: linear-gradient(180deg, rgba(224, 180, 92, 0.16), rgba(224, 180, 92, 0.05));
+}
+.row .tile {
+  width: 2.4rem;
+  height: 2.4rem;
+}
+.hollow :deep(img) {
+  opacity: 0.35;
+}
+.text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.text b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.text small {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.76rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.text small.wrap {
+  white-space: normal;
+}
+.row > .btn {
+  flex: none;
+}
+
+.keys {
+  display: grid;
+  gap: 0.25rem;
+}
+.key {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.4rem;
+  padding: 0.2rem 0.3rem 0.2rem 1.9rem;
+  border: 1px dashed var(--line-hi);
+  border-radius: 8px;
+}
+.key.on {
+  border-style: solid;
+  border-color: #6a4a9a;
+  background: rgba(184, 119, 255, 0.08);
+}
+.num {
+  position: absolute;
+  left: 0.4rem;
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 1px solid var(--line-hi);
+  border-radius: 4px;
+  background: #0b0910;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.key.on .num {
+  border-color: var(--skill);
+  color: var(--skill);
+}
+.passive {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  padding: 0.2rem 0.3rem;
+  font-size: 0.88rem;
+}
+.passive b {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+.passive p {
+  color: var(--muted);
+}
+.passive i {
+  color: var(--dim);
+  font-size: 0.76rem;
+  font-style: normal;
+}
+.traits > .dim {
+  margin-top: auto;
+}
+
+.hole {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  min-height: 2rem;
+  padding: 0.15rem 0.5rem;
+  border: 1px dashed var(--line-hi);
+  border-radius: 6px;
+  color: var(--gold);
+  font-size: 0.84rem;
+}
+.hole.filled {
+  border-style: solid;
+  border-color: var(--good);
+  background: rgba(92, 194, 106, 0.08);
+  color: var(--text);
+}
+.hole.filled > span {
+  display: grid;
+}
+.hole.filled b {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+.hole.filled small {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+.hole.open:hover,
+.hole.picking {
+  border-color: var(--gold);
+  background: rgba(224, 180, 92, 0.12);
+}
+.picker {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+  padding: 0.6rem;
+  animation: rise-in 0.2s ease-out;
+}
+.part {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.2rem 0.3rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  text-align: left;
+}
+.part:hover {
+  border-color: var(--gold);
+  background: rgba(224, 180, 92, 0.08);
+}
+.part .tile {
+  width: 2.2rem;
+  height: 2.2rem;
+}
+.part small {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.empty {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.4rem;
+  height: 100%;
+  color: var(--muted);
+  text-align: center;
+}
+
+@media (max-width: 1099px) {
+  .gear {
+    grid-template-areas:
+      'worn detail'
+      'traits detail';
+    grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .traits {
+    max-height: 10rem;
+  }
+  .text small.wrap {
+    display: none;
+  }
+}
+</style>

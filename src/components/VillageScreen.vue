@@ -1,0 +1,430 @@
+<script setup lang="ts">
+import { computed, type Component } from 'vue'
+import { CONSUMABLES, SKILLS } from '../core/data'
+import { smithXpToNext } from '../core/formulas'
+import { itemSkills, traitOf } from '../core/items'
+import { SLOT_NAMES, SLOT_TYPES } from '../core/types'
+import type { SlotType } from '../core/types'
+import { salvageCapOf } from '../core/village'
+import { blueprintIcon, heroIcon, itemIcon, skillIcon, slotIcon, tileIcon, uiIcon } from '../ui/icons'
+import { statIcon } from '../ui/format'
+import { useController, view } from '../ui/use'
+import Backdrop from './Backdrop.vue'
+import UtilBar from './UtilBar.vue'
+import DepartTab from './village/DepartTab.vue'
+import GearTab from './village/GearTab.vue'
+import ShopTab from './village/ShopTab.vue'
+import SmithyTab from './village/SmithyTab.vue'
+import StoreTab from './village/StoreTab.vue'
+
+const c = useController()
+const { tab } = c
+
+const TABS: { id: string; name: string; icon: string }[] = [
+  { id: 'smith', name: '铁匠铺', icon: uiIcon('anvil') },
+  { id: 'gear', name: '装备与技能', icon: slotIcon('armor') },
+  { id: 'store', name: '仓库', icon: tileIcon('chest') },
+  { id: 'shop', name: '商店', icon: itemIcon('gold') },
+  { id: 'depart', name: '出发', icon: tileIcon('portal0') },
+]
+const PANELS: Record<string, Component> = { smith: SmithyTab, gear: GearTab, store: StoreTab, shop: ShopTab, depart: DepartTab }
+const panel = computed(() => PANELS[tab.value] ?? SmithyTab)
+
+const hero = computed(() => heroIcon('down', c.look.value.armor, c.look.value.helmet))
+const smith = computed(() => c.v.smithing)
+const xpPct = computed(() => `${Math.min(100, (100 * smith.value.xp) / smithXpToNext(smith.value.level))}%`)
+const slots = computed(() => SLOT_TYPES.map((slot) => ({ slot, item: c.v.equip[slot] ?? null })))
+const rows = computed(() => {
+  const s = c.stats.value.stats
+  const pct = (n: number): string => `${Math.round(n)}%`
+  const out = [
+    { icon: statIcon('hp'), label: '生命', value: s.maxHp },
+    { icon: statIcon('atk'), label: '攻击', value: s.atk },
+    { icon: statIcon('def'), label: '防御', value: s.def },
+    { icon: statIcon('crit'), label: '暴击', value: pct(s.crit) },
+    { icon: statIcon('dodge'), label: '闪避', value: pct(s.dodge) },
+  ]
+  if (s.fire) out.push({ icon: statIcon('fire'), label: '火焰', value: pct(s.fire) })
+  if (s.dmgTaken < 1) out.push({ icon: uiIcon('shield'), label: '减伤', value: pct((1 - s.dmgTaken) * 100) })
+  if (s.gold) out.push({ icon: itemIcon('gold'), label: '金币', value: `+${s.gold}%` })
+  out.push({ icon: slotIcon('pouch'), label: '抢救', value: `${salvageCapOf(c.state.value)} 格` })
+  return out
+})
+// Every trait and passive that is in force right now.
+const traits = computed(() => {
+  const out: { icon: string; name: string }[] = []
+  for (const { item } of slots.value) {
+    if (!item) continue
+    const trait = traitOf(item)
+    if (trait?.id) out.push({ icon: blueprintIcon(item.bp), name: trait.name })
+    for (const s of itemSkills(item)) {
+      if (SKILLS[s.id]?.kind === 'passive') out.push({ icon: skillIcon(s.id), name: SKILLS[s.id].name })
+    }
+  }
+  return out
+})
+
+// A worn slot opens on that item; an empty one goes to the warehouse, filtered to the slot.
+function openSlot(slot: SlotType): void {
+  const item = c.v.equip[slot]
+  if (item) {
+    view.gearUid = item.uid
+    tab.value = 'gear'
+  } else {
+    view.storeSlot = slot
+    view.storeUid = null
+    tab.value = 'store'
+  }
+}
+</script>
+
+<template>
+  <div class="village">
+    <header class="topbar">
+      <div class="brand"><img class="px s24" :src="uiIcon('anvil')" alt="">铁匠村</div>
+      <span class="chip purse"><img class="px" :src="itemIcon('gold')" alt="">{{ c.v.gold }}</span>
+      <span class="spacer" />
+      <UtilBar />
+      <button class="btn sm" @click="c.toTitle()">回到标题</button>
+    </header>
+
+    <div class="body">
+      <aside class="hero panel">
+        <div class="portrait">
+          <Backdrop kind="forge" />
+          <img class="px face" :src="hero" alt="">
+        </div>
+        <div class="who">
+          <b>见习铁匠</b>
+          <span class="rank"><img class="px s16" :src="uiIcon('anvil')" alt="">锻造 Lv.{{ smith.level }}</span>
+        </div>
+        <div class="bar sm"><i :style="{ width: xpPct }" /></div>
+        <div class="slots">
+          <button v-for="s in slots" :key="s.slot" class="slot" @click="openSlot(s.slot)">
+            <span v-if="s.item" class="tile plain" :class="'r' + s.item.rarity">
+              <img class="px" :src="blueprintIcon(s.item.bp)" alt="">
+            </span>
+            <span v-else class="tile plain hollow"><img class="px" :src="slotIcon(s.slot)" alt=""></span>
+            <small>{{ SLOT_NAMES[s.slot] }}</small>
+          </button>
+        </div>
+        <dl class="stats">
+          <div v-for="r in rows" :key="r.label">
+            <img class="px s16" :src="r.icon" alt=""><dt>{{ r.label }}</dt><dd>{{ r.value }}</dd>
+          </div>
+        </dl>
+        <div class="kit">
+          <span class="chip">
+            <img class="px" :src="itemIcon('potion')" alt="">药水
+            <b :class="c.v.potions ? 'gold' : 'bad'">{{ c.v.potions }}</b>/{{ CONSUMABLES.potion.max }}
+          </span>
+          <span class="chip">
+            <img class="px" :src="itemIcon('scroll')" alt="">回程券
+            <b :class="c.v.scrolls ? 'gold' : 'dim'">{{ c.v.scrolls }}</b>/{{ CONSUMABLES.scroll.max }}
+          </span>
+        </div>
+        <div v-if="traits.length" class="traits">
+          <span v-for="(t, i) in traits" :key="i" class="trait"><img class="px s16" :src="t.icon" alt="">{{ t.name }}</span>
+        </div>
+      </aside>
+
+      <section class="main">
+        <nav class="tabs">
+          <button v-for="t in TABS" :key="t.id" class="tab" :class="{ active: tab === t.id }" @click="tab = t.id">
+            <img class="px" :src="t.icon" alt="">{{ t.name }}
+          </button>
+        </nav>
+        <div class="content"><component :is="panel" /></div>
+      </section>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.village {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.45rem 0.7rem 0.7rem;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: 2.4rem;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--gold-hi);
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+.purse {
+  padding-right: 0.7rem;
+  font-weight: 700;
+}
+.spacer {
+  flex: 1;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: 16rem minmax(0, 1fr);
+  gap: 0.7rem;
+  min-height: 0;
+}
+.hero {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-height: 0;
+  padding: 0.5rem;
+}
+.portrait {
+  position: relative;
+  height: 8rem;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #15121f;
+}
+.face {
+  position: absolute;
+  left: 50%;
+  bottom: 4%;
+  width: auto;
+  height: 84%;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 0 8px rgba(255, 150, 60, 0.55)) drop-shadow(0 4px 4px rgba(0, 0, 0, 0.6));
+  animation: bob 1.8s ease-in-out infinite;
+}
+.who {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.who b {
+  font-size: 1rem;
+}
+.rank {
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  color: var(--gold);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.slots {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.3rem;
+  margin-top: 0.15rem;
+}
+.slot {
+  display: grid;
+  justify-items: center;
+  gap: 0.05rem;
+  min-width: 0;
+  padding: 0.1rem;
+  border-radius: 8px;
+}
+.slot:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.slot .tile {
+  width: 100%;
+  max-width: 2.8rem;
+  height: auto;
+  aspect-ratio: 1;
+}
+.slot small {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hollow :deep(img) {
+  opacity: 0.35;
+}
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.05rem 0.8rem;
+  margin-top: 0.15rem;
+  font-size: 0.9rem;
+}
+.stats div {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 0;
+}
+.stats dt {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stats dd {
+  margin-left: auto;
+  font-weight: 700;
+}
+.kit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.15rem;
+}
+.traits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: auto;
+}
+.trait {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2em;
+  padding: 0 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--gold);
+  font-size: 0.74rem;
+}
+
+.main {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.5rem;
+  min-height: 0;
+}
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+.tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  height: 3rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, rgba(40, 33, 56, 0.9), rgba(23, 20, 31, 0.92));
+  color: var(--muted);
+  font-weight: 700;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.tab .px {
+  width: 2rem;
+  height: 2rem;
+  filter: grayscale(0.75) brightness(0.8);
+  transition: filter 0.2s ease, transform 0.2s ease;
+}
+.tab:hover {
+  border-color: var(--line-hi);
+  color: var(--text);
+}
+.tab:hover .px {
+  filter: none;
+}
+.tab.active {
+  border-color: #b88a3a;
+  background: linear-gradient(180deg, #4a3514, #2a1f10);
+  color: var(--gold-hi);
+  box-shadow: 0 0 14px rgba(224, 180, 92, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.tab.active .px {
+  filter: none;
+  transform: translateY(-1px);
+}
+.content {
+  min-height: 0;
+}
+
+@media (max-height: 480px) {
+  .portrait {
+    height: 4.8rem;
+  }
+  .stats {
+    grid-template-columns: repeat(3, 1fr);
+    font-size: 0.84rem;
+  }
+  .traits {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .body {
+    grid-template-columns: 13.5rem minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .tab {
+    gap: 0.3rem;
+    font-size: 0.86rem;
+  }
+  .tab .px {
+    width: 1.6rem;
+    height: 1.6rem;
+  }
+}
+
+/* Phones: the hero panel stacks on top as a compact strip. */
+@media (max-width: 620px) {
+  .village {
+    padding: 0.4rem 0.5rem max(0.5rem, env(safe-area-inset-bottom));
+  }
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hero {
+    padding: 0.4rem;
+  }
+  .portrait {
+    height: 5.4rem;
+  }
+  .slots {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .stats {
+    grid-template-columns: repeat(auto-fit, minmax(6.4rem, 1fr));
+  }
+  .traits {
+    display: none;
+  }
+  .tab {
+    height: 2.6rem;
+    font-size: 0.8rem;
+  }
+  .tab .px {
+    width: 1.4rem;
+    height: 1.4rem;
+  }
+}
+@media (min-width: 1180px) {
+  .body {
+    grid-template-columns: 18rem minmax(0, 1fr);
+  }
+  .portrait {
+    height: 10rem;
+  }
+  .tab {
+    flex-direction: column;
+    height: 3.9rem;
+  }
+  .tab .px {
+    width: 1.9rem;
+    height: 1.9rem;
+  }
+}
+</style>

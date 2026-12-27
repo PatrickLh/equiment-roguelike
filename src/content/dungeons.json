@@ -1,0 +1,60 @@
+[
+  {
+    "id": "mist_forest",
+    "name": "迷雾森林",
+    "tier": 1,
+    "floors": 5,
+    "desc": "村边的古老森林，雾气终年不散。出产木材、狼皮和铁矿石。",
+    "recommended": { "atk": 6, "def": 2, "hp": 30 },
+    "monsterCount": [5, 8],
+    "monsters": [
+      { "id": "slime", "weight": 4 },
+      { "id": "wolf", "weight": 3 },
+      { "id": "goblin", "weight": 2, "minFloor": 2 },
+      { "id": "spore", "weight": 2, "minFloor": 2 }
+    ],
+    "elite": "goblin_chief",
+    "eliteFloors": [2, 4],
+    "boss": "treant",
+    "bossMinions": ["slime", "slime"],
+    "chests": [2, 3],
+    "floorItems": [
+      { "id": "wood", "weight": 5 },
+      { "id": "iron_ore", "weight": 2 },
+      { "id": "slime_gel", "weight": 2 },
+      { "id": "wolf_pelt", "weight": 2 }
+    ],
+    "firstChoice": ["wooden_staff", "iron_sword"],
+    "clearGold": 40,
+    "theme": "forest"
+  },
+  {
+    "id": "old_mine",
+    "name": "废弃矿坑",
+    "tier": 2,
+    "floors": 6,
+    "desc": "村北被废弃的矿坑，深处传来熔岩的轰鸣。出产秘银、碎骨和火蜥蜴鳞。",
+    "recommended": { "atk": 16, "def": 6, "hp": 70 },
+    "monsterCount": [6, 9],
+    "monsters": [
+      { "id": "bat", "weight": 3 },
+      { "id": "skeleton", "weight": 3 },
+      { "id": "crab", "weight": 2, "minFloor": 2 },
+      { "id": "salamander", "weight": 2, "minFloor": 3 }
+    ],
+    "elite": "skeleton_captain",
+    "eliteFloors": [2, 5],
+    "boss": "magma_golem",
+    "bossMinions": ["salamander"],
+    "chests": [2, 4],
+    "floorItems": [
+      { "id": "mithril_ore", "weight": 3 },
+      { "id": "bone_shard", "weight": 3 },
+      { "id": "bat_wing", "weight": 2 },
+      { "id": "salamander_scale", "weight": 2 }
+    ],
+    "firstChoice": ["mystic_staff", "mithril_sword"],
+    "clearGold": 80,
+    "theme": "mine"
+  }
+]
