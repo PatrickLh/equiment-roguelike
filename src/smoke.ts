@@ -134,7 +134,31 @@ async function run(): Promise<void> {
       el.click()
       await nextTick()
     }
-    await press('.places .smith')
+    if (params.has('menu')) {
+      const smith = document.querySelector<HTMLButtonElement>('.places .smith')!
+      smith.focus()
+      const key = async (key: string) => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+        await nextTick()
+      }
+      await key('ArrowRight')
+      if (!document.activeElement?.matches('.gear.chosen')) throw new Error('Cursor did not move ' + document.activeElement?.className + ' / ' + document.querySelector('.chosen')?.className)
+      await press('.places .gear')
+      await key('Escape')
+      if (!document.activeElement?.matches('.places .gear.chosen')) throw new Error('Lost menu position')
+      await key('ArrowLeft')
+      if (!document.activeElement?.matches('.smith.chosen')) throw new Error('Cursor did not return')
+    }
+    if (!params.has('square')) await press('.places .smith')
+    if (params.has('preview')) {
+      await sleep(500)
+      const marker = document.createElement('div')
+      marker.id = 'smoke-result'
+      marker.hidden = true
+      marker.textContent = 'SMOKE-OK smithy'
+      document.body.append(marker)
+      return
+    }
     await press('.smith .actions button')
     await press('.forge .doing')
     if (!document.querySelector('.reveal .quality i')) throw new Error('Missing quality burst')

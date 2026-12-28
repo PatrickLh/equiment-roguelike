@@ -75,9 +75,9 @@ function reset(): void {
   max-height: 92dvh;
   color: var(--text);
   border: 2px solid #976b38;
-  background: #201b2c;
+  background: var(--glass);
 }
-.mixer::backdrop { background: #070611c9; }
+.mixer::backdrop { background: #07061175; backdrop-filter: blur(2px); }
 .mixer section { display: grid; gap: 10px; padding: 16px; }
 .mixer header, .mixer footer { display: flex; justify-content: space-between; align-items: center; }
 .mixer h2, .mixer b { color: var(--gold-hi); }

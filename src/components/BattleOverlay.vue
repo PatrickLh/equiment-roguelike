@@ -290,7 +290,7 @@ const fan = computed(() => {
   padding: 0.25rem 0.9rem;
   border: 1px solid #3a3550;
   border-radius: 99px;
-  background: rgba(14, 11, 22, 0.85);
+  background: var(--glass);
   font-size: 12px;
   color: var(--muted);
 }
@@ -324,7 +324,7 @@ const fan = computed(() => {
   gap: 0.3rem;
   padding: 0.15rem 0.6rem;
   border-radius: 8px;
-  background: rgba(20, 16, 30, 0.95);
+  background: var(--glass);
   border: 1px solid #4a4460;
   font-size: 12px;
   white-space: nowrap;
@@ -560,7 +560,7 @@ const fan = computed(() => {
   padding: 0.5rem 0.4rem 0.4rem;
   border: 1px solid #5a4f3a;
   border-radius: 10px;
-  background: linear-gradient(180deg, #2c2440, #1c1630 70%);
+  background: linear-gradient(165deg, #31495be8, #111b29e6 70%);
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55);
   color: #efe9ff;
   cursor: pointer;
@@ -574,7 +574,7 @@ const fan = computed(() => {
 }
 .card.skill {
   border-color: #6e5a2c;
-  background: linear-gradient(180deg, #3a2f1c, #241c10 70%);
+  background: linear-gradient(165deg, #524736ed, #231f1ce6 70%);
 }
 .card.dim {
   filter: grayscale(0.7) brightness(0.55);

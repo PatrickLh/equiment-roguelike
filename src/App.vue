@@ -47,7 +47,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Backdrop v-if="screen !== 'dungeon'" />
+  <Backdrop v-if="screen !== 'dungeon'" class="landscape" />
   <div v-if="screen !== 'dungeon'" class="shade" />
   <main class="stage">
     <TitleScreen v-if="screen === 'title'" />
@@ -76,6 +76,7 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
 }
+.landscape { filter: saturate(.88) brightness(1.08); }
 .shade {
   position: absolute;
   inset: 0;

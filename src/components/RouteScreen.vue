@@ -1088,7 +1088,7 @@ function onKey(e: KeyboardEvent): void {
   .hero .hero-sprite, .node.current .halo { animation: none; }
 }
 .loot-sheet { margin: auto; padding: 0; color: var(--text); width: min(26rem, 92vw); max-height: 84dvh; border: 2px solid #956839; }
-.loot-sheet::backdrop { background: #080611cc; }
+.loot-sheet::backdrop { background: #07061175; backdrop-filter: blur(2px); }
 .loot-sheet section { padding: 1rem; display: grid; gap: 0.65rem; }
 .loot-line { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 5px; }
 .loot-line b { margin-left: auto; color: var(--gold-hi); }
@@ -1105,5 +1105,9 @@ function onKey(e: KeyboardEvent): void {
   .corner .bag-key { padding: 3px; }
   .bag-caption { display: none; }
   .status { min-width: 0; }
+}
+.sheet, .loot-sheet { backdrop-filter: blur(1px); border-color: #cad5df80; }
+@media (prefers-reduced-motion: reduce) {
+  .sheet-backdrop, .sheet { animation: none; }
 }
 </style>

@@ -33,7 +33,7 @@ function newGame(): void {
       <p class="kicker">打造 · 远征 · 带回材料 · 更强的装备</p>
       <h1 class="logo">余烬与迷雾</h1>
       <p class="latin">EMBER &amp; MIST</p>
-      <p class="mode-chip">卡牌战斗 · 节点远征版（对照组见 glm / glm-v1 目录）</p>
+
       <nav class="menu">
         <button v-if="hasSave" class="btn primary lg entry" @click="c.continueGame()">
           <span>继续游戏</span>
@@ -82,7 +82,7 @@ function newGame(): void {
 .logo {
   color: #f6dfae;
   font-size: clamp(2.6rem, 7.5vw, 5rem);
-  font-weight: 800;
+  font-weight: 500;
   letter-spacing: 0.16em;
   line-height: 1.15;
   margin-right: -0.16em;
@@ -95,17 +95,6 @@ function newGame(): void {
   color: var(--gold);
   font-size: 0.85rem;
   letter-spacing: 0.55em;
-}
-.mode-chip {
-  margin-top: 0.35rem;
-  padding: 0.2rem 0.7rem;
-  border: 1px solid #6e5a2c;
-  border-radius: 99px;
-  background: rgba(46, 34, 12, 0.6);
-  color: #ffd9a0;
-  font-size: 0.78rem;
-  letter-spacing: 0.08em;
-  width: fit-content;
 }
 .menu {
   display: grid;

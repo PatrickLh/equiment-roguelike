@@ -172,11 +172,11 @@ export function villageScene(): Scene {
   const puffs = sparks(7, rand)
 
   const skyStops: [number, string][] = [
-    [0, '#08060f'],
-    [58, '#110c22'],
-    [100, '#221434'],
-    [126, '#3c1f37'],
-    [horizon, '#6a3a34'],
+    [0, '#152333'],
+    [58, '#355770'],
+    [100, '#638999'],
+    [126, '#bf9b80'],
+    [horizon, '#dda667'],
   ]
   const sky = layer(w, h, (ctx) => {
     for (let y = 0; y < horizon; y++) {
@@ -216,15 +216,15 @@ export function villageScene(): Scene {
         ctx.fillRect(x, y, 1, 1)
       }
     }
-    ridge((x) => 112 + 9 * Math.sin(x / 41) + 6 * Math.sin(x / 15.3 + 1.2) + 2 * Math.sin(x / 5.3), '#1d1734', '#2c2454')
-    ridge((x) => 126 + 5 * Math.sin(x / 27 + 2.1) + 3 * Math.sin(x / 9.7), '#161125', '#221b3c')
+    ridge((x) => 112 + 9 * Math.sin(x / 41) + 6 * Math.sin(x / 15.3 + 1.2) + 2 * Math.sin(x / 5.3), '#36485b', '#56697a')
+    ridge((x) => 126 + 5 * Math.sin(x / 27 + 2.1) + 3 * Math.sin(x / 9.7), '#263947', '#3d5362')
     // A keep overlooking the valley, with amber slit windows.
     for (const [x,y,width] of [[115,99,14],[124,87,12],[135,96,10],[106,105,9]]) {
-      ctx.fillStyle = '#211c37'
+      ctx.fillStyle = '#29323a'
       ctx.fillRect(x,y,width,136-y)
-      ctx.fillStyle = '#423052'
+      ctx.fillStyle = '#57505a'
       ctx.fillRect(x,y,3,136-y)
-      triangle(ctx,x+Math.floor(width/2),y-15,width+5,16,'#291b38')
+      triangle(ctx,x+Math.floor(width/2),y-15,width+5,16,'#362933')
       ctx.fillStyle = '#ffb66c'
       for(let j=y+3;j<119;j+=7) ctx.fillRect(x+5,j,1,3)
     }

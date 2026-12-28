@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, type Component } from 'vue'
+import { computed, nextTick, onMounted, ref, type Component } from 'vue'
 import { BLUEPRINTS, CONSUMABLES, SKILLS } from '../core/data'
 import { smithXpToNext } from '../core/formulas'
 import { itemSkills, traitOf } from '../core/items'
@@ -31,6 +31,51 @@ const PANELS: Record<string, Component> = { smith: SmithyTab, gear: GearTab, sto
 const panel = computed(() => PANELS[tab.value] ?? SmithyTab)
 
 const readyCount = computed(() => c.v.blueprints.filter(id => canAfford(c.v.bag, BLUEPRINTS[id].cost)).length)
+const places = ref<HTMLElement>()
+const cursor = ref<number>()
+const current = computed(() => cursor.value ?? (readyCount.value ? 0 : TABS.length - 1))
+const descriptions = [
+  '用远征带回的材料锻造装备',
+  '更换装备，镶嵌技能与词条',
+  '查看藏品，整理或熔掉装备',
+  '用金币补充远征物资',
+  '选择目的地，踏上远征',
+]
+
+onMounted(() => {
+  if (places.value) focusPlace(current.value)
+})
+
+function focusPlace(index: number) {
+  cursor.value = index
+  const buttons = places.value?.querySelectorAll('button')
+  buttons?.[index]?.focus({ preventScroll: true })
+}
+
+function movePlace(event: KeyboardEvent) {
+  const compact = matchMedia('(max-width: 680px), (max-height: 480px)').matches
+  const step = compact ? 2 : 1
+  const offsets: Record<string, number> = { ArrowUp: -step, ArrowDown: step, ArrowLeft: -1, ArrowRight: 1 }
+  if (!(event.key in offsets)) return
+  event.preventDefault()
+  const buttons = Array.from(places.value!.querySelectorAll('button'))
+  const index = buttons.indexOf(event.target as HTMLButtonElement) + offsets[event.key]
+  focusPlace(index < 0 ? TABS.length - 1 : index >= TABS.length ? 0 : index)
+}
+
+function goHome() {
+  const index = TABS.findIndex(t => t.id === tab.value)
+  if (index >= 0) cursor.value = index
+  tab.value = 'home'
+  nextTick(() => focusPlace(current.value))
+}
+
+function openPlace(index: number) {
+  cursor.value = index
+  tab.value = TABS[index].id
+  nextTick(() => activeTabs.value?.querySelector<HTMLButtonElement>('.active')?.focus({ preventScroll: true }))
+}
+const activeTabs = ref<HTMLElement>()
 const hero = computed(() => heroIcon('down', c.look.value.armor, c.look.value.helmet))
 const smith = computed(() => c.v.smithing)
 const xpPct = computed(() => `${Math.min(100, (100 * smith.value.xp) / smithXpToNext(smith.value.level))}%`)
@@ -80,9 +125,9 @@ function openSlot(slot: SlotType): void {
 </script>
 
 <template>
-  <div class="village">
+  <div class="village" :class="{ atelier: tab === 'smith' }">
     <header class="topbar">
-      <button class="brand" title="返回村庄广场" @click="tab = 'home'"><img class="px s24" :src="uiIcon('anvil')" alt="">铁匠村</button>
+      <button class="brand" title="返回村庄广场" @click="goHome"><img class="px s24" :src="uiIcon('anvil')" alt="">铁匠村</button>
       <span class="chip purse"><img class="px" :src="itemIcon('gold')" alt="">{{ c.v.gold }}</span>
       <span class="spacer" />
       <UtilBar />
@@ -97,14 +142,21 @@ function openSlot(slot: SlotType): void {
         <p v-else>{{ readyCount ? '材料齐了，有 ' + readyCount + ' 张图纸可以打造' : '远征收集材料，回村锻造装备' }}</p>
       </div>
       <img class="px traveler" :src="hero" alt="">
-      <nav class="places">
-        <button v-for="t in TABS" :key="t.id" class="btn place" :class="[t.id, { primary: t.id === (readyCount ? 'smith' : 'depart') }]" @click="tab = t.id">
-          <img class="px s24" :src="t.icon" alt="">{{ t.name }}
-        </button>
+      <nav ref="places" class="places" aria-label="村庄行动" @keydown="movePlace">
+        <div class="commands" :style="{ '--index': current }">
+          <i class="cursor" aria-hidden="true" />
+          <button v-for="(t, i) in TABS" :key="t.id" class="btn place"
+            :class="[t.id, { chosen: i === current }]"
+            @pointermove="current !== i && focusPlace(i)" @focus="cursor = i" @click="openPlace(i)">
+            <img class="px s24" :src="t.icon" alt="">{{ t.name }}
+            <small v-if="t.id === 'smith' && readyCount">{{ readyCount }} 可打造</small>
+          </button>
+        </div>
+        <p class="context"><span :key="current">{{ descriptions[current] }}</span></p>
       </nav>
     </section>
     <div v-else class="body">
-      <aside class="hero panel">
+      <aside v-if="tab !== 'smith'" class="hero panel">
         <div class="portrait">
           <Backdrop kind="forge" />
           <img class="px face" :src="hero" alt="">
@@ -144,7 +196,7 @@ function openSlot(slot: SlotType): void {
       </aside>
 
       <section class="main">
-        <nav class="tabs">
+        <nav ref="activeTabs" class="tabs" aria-label="村庄设施" @keydown.esc="goHome">
           <button v-for="t in TABS" :key="t.id" class="tab" :aria-pressed="tab === t.id" :class="{ active: tab === t.id }" @click="tab = t.id">
             <img class="px" :src="t.icon" alt="">{{ t.name }}
             <small v-if="t.id === 'smith' && readyCount" class="count" :title="readyCount + ' 张图纸可打造'">{{ readyCount }}</small>
@@ -466,28 +518,139 @@ function openSlot(slot: SlotType): void {
   .topbar { gap: 4px; height: auto; }
   .brand { font-size: 1rem; }
 }
-.square { position: relative; }
-.welcome { position: absolute; left: 6%; top: 8%; text-shadow: 2px 2px #100d16; }
-.welcome h1 { color: var(--gold-hi); font-size: clamp(24px, 4vw, 54px); letter-spacing: .15em; }
-.welcome p { margin-top: 6px; color: var(--text); }
+
+.square { position: relative; min-height: 0; }
+.village {
+  background: linear-gradient(180deg, #080b13b5, transparent 22%, transparent 70%, #090a12a6);
+  text-shadow: 0 1px 4px #090b14;
+}
+.welcome { position: absolute; left: 5%; top: 10%; max-width: 85%; }
+.welcome h1 { font-size: clamp(28px, 4vw, 58px); font-weight: 400; letter-spacing: .2em; }
+.welcome p {
+  padding: .55em 1.8em .55em .3em; text-shadow: 0 1px 3px black;
+  border-top: 1px solid #eee1bf9c;
+  background: linear-gradient(90deg, #0b0e19a8, transparent);
+  font: 1.15rem/1.6 var(--display);
+  letter-spacing: .06em;
+}
 .traveler { position: absolute; height: 14%; bottom: 8%; left: 48%; }
-.place { position: absolute; min-height: 44px; transform: translateX(-50%); }
-.place.btn:active:not(:disabled) { transform: translate(-50%, 2px); }
-.shop { left: 34%; bottom: 42%; }
-.store { left: 50%; bottom: 49%; }
-.smith { left: 66%; bottom: 40%; }
-.gear { left: 19%; bottom: 9%; }
-.place.depart { left: 81%; bottom: 9%; }
-@media (max-width: 680px) {
-  .welcome { top: 5%; }
-  .places { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .place { position: static; transform: none; }
-  .place.btn:active:not(:disabled) { transform: translateY(2px); }
+.places {
+  position: absolute;
+  right: 7%;
+  top: 54%;
+  transform: translateY(-50%);
+  width: clamp(17rem, 23vw, 24rem);
+}
+.commands {
+  --row: clamp(44px, 6.3vh, 56px);
+  position: relative;
+  background: var(--glass);
+  border: 1px solid #ede5d882;
+  box-shadow: 0 6px 16px #0a070f40;
+  padding: 5px;
+}
+.commands::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  pointer-events: none;
+  border: 9px solid;
+  border-image: var(--corners) 10;
+}
+.places .place {
+  position: relative;
+  width: 100%;
+  height: var(--row);
+  justify-content: start;
+  padding: 0 1em;
+  gap: .8em;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  font-size: 1.26rem;
+  letter-spacing: .08em;
+  text-shadow: 0 1px 3px black;
+}
+.place small { margin-left: auto; font: .82rem var(--font); letter-spacing: 0; color: #ffecc8; }
+.places .place.chosen { color: white; outline: none; }
+.cursor {
+  position: absolute;
+  pointer-events: none;
+  inset: 5px 4px auto;
+  height: var(--row);
+  transform: translateY(calc(100% * var(--index)));
+  background: var(--selection);
+  border: 1px solid #dbf4ffdb;
+  box-shadow: inset 0 0 6px #a4dfff80, 0 0 7px #78ceff59;
+}
+.cursor::before, .cursor::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -1.05rem;
+  width: .8rem;
+  height: .8rem;
+  transform: translate(-50%,-50%) rotate(45deg);
+  border: 1px solid white;
+  box-shadow: 0 0 7px #7acfff;
+}
+.cursor::after { width: .33rem; height: .33rem; background: #b1eeff; }
+.context {
+  margin: 1rem -1rem 0;
+  padding: .45rem .9rem;
+  background: linear-gradient(90deg, transparent, #100d0acc 10% 90%, transparent);
+  font: 1.03rem/1.6 var(--display);
+  text-align: center;
+  color: #f9f2e1;
+}
+.context span { display: block; }
+.village .tab:is(.active,:hover) {
+  color: white;
+  background: var(--selection);
+  border-block: 1px solid #cef3ffae;
+}
+.atelier .body { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.village .tabs { gap: 0; background: linear-gradient(90deg, transparent, #0b1220aa 15% 85%, transparent); }
+.village .tab {
+  flex-direction: row;
+  background: transparent;
+  border: 1px solid transparent;
+  height: 2.8rem;
+  font-weight: 500;
+  font-size: 1.08rem;
+  color: #eee;
+  text-shadow: 0 1px 4px #000;
+}
+.village .tab .px { width: 1.35rem; height: 1.35rem; }
+.village .count { background: transparent; color: #dfffbf; }
+@media (min-width: 901px) {
+  .village { padding: 1.5vh 3vw 2vh; }
+  .atelier .tabs { width: min(58rem, 90%); margin: auto; }
+}
+@media (max-width: 680px), (max-height: 480px) {
+  .welcome { top: 3%; }
+  .welcome p { font-size: 1rem; }
+  .places { inset: auto 3% 2%; width: auto; transform: none; }
+  .commands { display: grid; grid-template-columns: 1fr 1fr; --row: 44px; }
+  .cursor, .place small { display: none; }
+  .places .place { font-size: 1.05rem; padding: .35em .8em; justify-content: center; }
+  .places .chosen { background: var(--selection); box-shadow: inset 0 0 0 1px #caf0ffb0; }
   .place.depart { grid-column: 1 / -1; }
-  .traveler { bottom: 160px; height: 10%; }
+  .traveler { bottom: 190px; height: 10%; }
+  .context { margin: .5rem 0 0; padding: .2rem; }
+  .village .tab { font-size: .93rem; min-height: 40px; }
+  .village .tab .px { display: none; }
+}
+@media (max-height: 400px) {
+  .welcome h1, .traveler { display: none; }
+  .context { display: none; }
 }
 @media (pointer: coarse) {
-  .brand { min-height: 40px; }
-  .topbar { min-height: 40px; }
+  .brand, .topbar, .village .tab { min-height: 40px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cursor { transition: transform 135ms cubic-bezier(.2,.8,.25,1); }
+  .context span { animation: menu-in .15s ease-out; }
 }
 </style>

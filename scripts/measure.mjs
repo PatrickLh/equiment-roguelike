@@ -145,6 +145,21 @@ async function main() {
       if (!facts.text.startsWith('SMOKE-OK') || facts.vp !== width + 'x' + height) {
         throw new Error('Smoke session or viewport check failed')
       }
+      if (query.includes('forge&preview')) {
+        const fonts = await send('Runtime.evaluate', {
+          expression: `(async () => {
+            await document.fonts.ready
+            return [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replaceAll('"', ''))
+          })()`,
+          awaitPromise: true, returnByValue: true,
+        })
+        for (const name of ['Ember Serif', 'Ember Sans']) {
+          if (!fonts.result.value.includes(name)) throw new Error('Font not loaded: ' + name)
+        }
+        console.log('Loaded fonts:', fonts.result.value)
+        const shot = await send('Page.captureScreenshot', { format: 'png' })
+        writeFileSync(query.includes('square') ? 'docs/village-preview.png' : 'docs/smithy-preview.png', Buffer.from(shot.data, 'base64'))
+      }
       break
     }
     if (i === 119) throw new Error('TIMEOUT ' + JSON.stringify(facts))

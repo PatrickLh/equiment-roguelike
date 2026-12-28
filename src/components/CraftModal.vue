@@ -131,7 +131,8 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   padding: 0.8rem;
-  background: rgba(6, 4, 10, 0.8);
+  background: #060b145c;
+  backdrop-filter: blur(2px);
 }
 .forge {
   position: relative;
@@ -244,9 +245,9 @@ onBeforeUnmount(() => {
   border-radius: 0;
   background:
     radial-gradient(ellipse at 22% 12%, color-mix(in srgb, var(--rc) 20%, transparent), transparent 55%),
-    linear-gradient(180deg, #221c33, #17141f);
+    var(--glass);
   box-shadow: 0 0 34px color-mix(in srgb, var(--rc) 30%, transparent), 0 18px 44px rgba(0, 0, 0, 0.55);
-  animation: pop 0.4s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+  animation: menu-in .24s ease-out;
 }
 .showcase {
   position: relative;
@@ -391,12 +392,6 @@ onBeforeUnmount(() => {
   }
   57% {
     translate: 0 4px;
-  }
-}
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: scale(0.7) translateY(16px);
   }
 }
 @keyframes spin {

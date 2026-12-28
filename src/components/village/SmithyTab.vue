@@ -23,7 +23,7 @@ import {
   xpForCraft,
 } from '../../ui/format'
 import { useController } from '../../ui/use'
-import Backdrop from '../Backdrop.vue'
+
 import CraftModal from '../CraftModal.vue'
 
 const c = useController()
@@ -82,7 +82,7 @@ function scrap(item: Item): void {
           <b>Lv.{{ smith.level }}</b>
           <template v-if="smith.level < MAX_SMITHING_LEVEL">
             <div class="bar sm"><i :style="{ width: `${Math.min(100, (100 * smith.xp) / need)}%` }" /></div>
-            <small>{{ smith.xp }} / {{ need }} · 每张图纸第一次打造给大量经验</small>
+            <small>{{ smith.xp }} / {{ need }} · 首次打造经验提升</small>
           </template>
           <small v-else>已到最高等级</small>
         </div>
@@ -92,7 +92,7 @@ function scrap(item: Item): void {
         <div>
           <small>运气</small>
           <b>+{{ luckPercent(smith.level) }}%</b>
-          <small>越高越容易出技能、多插槽和强词条</small>
+          <small>更易附带技能、多插槽和强词条</small>
         </div>
       </div>
       <div class="metric panel">
@@ -107,7 +107,7 @@ function scrap(item: Item): void {
 
     <div class="cols">
       <aside class="list panel scroll">
-        <h3 class="section-title">已学图纸 <em>{{ learned.length }}</em></h3>
+        <h3 class="section-title">锻造图纸 <em>{{ learned.length }}</em></h3>
         <select v-if="learned.length > 1" v-model="filter" aria-label="按装备部位筛选">
           <option value="">全部部位</option>
           <option v-for="slot in SLOT_TYPES" :key="slot" :value="slot" :disabled="!learned.some(bp => bp.slot === slot)">{{ slotName[slot] }}</option>
@@ -116,6 +116,7 @@ function scrap(item: Item): void {
           v-for="bp in visible"
           :key="bp.id"
           class="bp"
+          :aria-pressed="bp.id === selectedId"
           :class="{ active: bp.id === selectedId }"
           @click="picked = bp.id"
         >
@@ -144,65 +145,66 @@ function scrap(item: Item): void {
         </template>
       </aside>
 
-      <section v-if="selected" class="detail panel scroll">
-        <header class="head">
-          <span class="tile plain big"><img class="px" :src="blueprintIcon(selected.id)" alt=""></span>
-          <div>
-            <h2>
-              {{ selected.name }}
-              <em v-if="selected.id === HANDED_DOWN" class="tag">师父传下</em>
-              <em v-if="crafted" class="tag done">已打造过</em>
-            </h2>
-            <p class="muted">{{ slotName[selected.slot] }} · {{ tierName(selected.tier) }} · 固有特性「{{ selected.trait.name }}」</p>
-          </div>
-          <div class="workshop"><Backdrop kind="forge" /></div>
-        </header>
-
-        <h3 class="section-title">材料</h3>
-        <div class="needs">
-          <span v-for="m in needs" :key="m.id" class="chip" :class="{ lack: !m.ok }">
-            <img class="px" :src="m.icon" alt="">{{ m.name }}
-            <b :class="m.ok ? 'good' : 'bad'">{{ m.have }}</b>/{{ m.need }}
-          </span>
-          <span v-if="!needs.length" class="dim small">不需要材料</span>
-        </div>
-
-        <p v-for="m in needs.filter(n => !n.ok)" :key="m.id" class="missing">
-          还缺 {{ m.need - m.have }} 个{{ m.name }} · {{ sources(m.id) || '远征收集' }}
-        </p>
-        <div class="facts">
-          <section>
-            <h3 class="section-title">基础属性</h3>
-            <ul class="lines">
-              <li v-for="row in baseRows" :key="row.key">
-                <img class="px s16" :src="row.icon" alt=""><span>{{ row.label }}</span><b>+{{ row.text }}</b>
-              </li>
-              <li v-if="!baseRows.length" class="dim">没有基础属性，价值在特性和插孔</li>
-            </ul>
-            <p class="hint">打造时在 ±10% 内浮动{{ smith.level > 1 ? '，运气让结果偏上' : '' }}</p>
-          </section>
-          <section>
-            <h3 class="section-title">固有特性</h3>
-            <p class="body">{{ selected.trait.desc }}</p>
-          </section>
-          <section>
-            <h3 class="section-title">技能池 <em>{{ skillPercent(smith.level) }}% 概率自带</em></h3>
-            <p v-if="!selected.skills.length" class="dim body">这张图纸不带技能，但可以镶进插孔。</p>
-            <div v-for="id in selected.skills" :key="id" class="skill">
-              <img class="px s24" :src="skillIcon(id)" alt="">
-              <div>
-                <b>{{ SKILLS[id]?.name }} <em class="tag" :class="SKILLS[id]?.kind === 'active' ? 'active' : 'passive'">{{ skillTag(id) }}</em></b>
-                <p>{{ skillDesc(id, 1) }}</p>
-              </div>
+      <section v-if="selected" :key="selected.id" class="detail panel">
+        <div class="description scroll">
+          <header class="head">
+            <span class="tile plain big"><img class="px" :src="blueprintIcon(selected.id)" alt=""></span>
+            <div>
+              <h2>
+                {{ selected.name }}
+                <em v-if="selected.id === HANDED_DOWN" class="tag">师父传下</em>
+                <em v-if="crafted" class="tag done">已打造过</em>
+              </h2>
+              <p class="muted">{{ slotName[selected.slot] }} · {{ tierName(selected.tier) }} · 固有特性「{{ selected.trait.name }}」</p>
             </div>
-            <p v-if="selected.skills.length" class="hint">技能等级随机：{{ selected.tier >= 2 ? '1 – 3 级' : '1 – 2 级' }}</p>
-          </section>
+
+          </header>
+
+          <h3 class="section-title">材料</h3>
+          <div class="needs">
+            <span v-for="m in needs" :key="m.id" class="chip" :class="{ lack: !m.ok }">
+              <img class="px" :src="m.icon" alt="">{{ m.name }}
+              <b :class="m.ok ? 'good' : 'bad'">{{ m.have }}</b>/{{ m.need }}
+            </span>
+            <span v-if="!needs.length" class="dim small">不需要材料</span>
+          </div>
+
+          <p v-for="m in needs.filter(n => !n.ok)" :key="m.id" class="missing">
+            还缺 {{ m.need - m.have }} 个{{ m.name }} · {{ sources(m.id) || '远征收集' }}
+          </p>
+          <div class="facts">
+            <section>
+              <h3 class="section-title">基础属性</h3>
+              <ul class="lines">
+                <li v-for="row in baseRows" :key="row.key">
+                  <img class="px s16" :src="row.icon" alt=""><span>{{ row.label }}</span><b>+{{ row.text }}</b>
+                </li>
+                <li v-if="!baseRows.length" class="dim">没有基础属性，价值在特性和插孔</li>
+              </ul>
+              <p class="hint">打造时在 ±10% 内浮动{{ smith.level > 1 ? '，运气让结果偏上' : '' }}</p>
+            </section>
+            <section>
+              <h3 class="section-title">固有特性</h3>
+              <p class="body">{{ selected.trait.desc }}</p>
+            </section>
+            <section>
+              <h3 class="section-title">技能池 <em v-if="selected.skills.length">{{ skillPercent(smith.level) }}% 概率自带</em></h3>
+              <p v-if="!selected.skills.length" class="dim body">这张图纸不带技能，但可以镶进插孔。</p>
+              <div v-for="id in selected.skills" :key="id" class="skill">
+                <img class="px s24" :src="skillIcon(id)" alt="">
+                <div>
+                  <b>{{ SKILLS[id]?.name }} <em class="tag" :class="SKILLS[id]?.kind === 'active' ? 'active' : 'passive'">{{ skillTag(id) }}</em></b>
+                  <p>{{ skillDesc(id, 1) }}</p>
+                </div>
+              </div>
+              <p v-if="selected.skills.length" class="hint">技能等级随机：{{ selected.tier >= 2 ? '1 – 3 级' : '1 – 2 级' }}</p>
+            </section>
+          </div>
+
+          <p class="rule">
+            <img class="px s16" :src="uiIcon('crit')" alt="">每次打造最多 4 条稀有词条；插槽 0 – 6 个，数量随机，词条和技能都能镶。
+          </p>
         </div>
-
-        <p class="rule">
-          <img class="px s16" :src="uiIcon('crit')" alt="">每次打造最多 4 条稀有词条；插槽 0 – 6 个，数量随机，词条和技能都能镶。
-        </p>
-
         <div class="actions">
           <span class="xp small">
             <img class="px s16" :src="tileIcon('stairs')" alt="">锻造经验 +{{ xpForCraft(c.state.value, selected.id) }}<template v-if="!crafted">（首次）</template>
@@ -431,15 +433,14 @@ h2 {
   gap: 0.35rem;
 }
 .actions {
-  position: sticky;
-  bottom: -0.1rem;
+
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.6rem;
   margin-top: 0.2rem;
   padding: 0.45rem 0;
-  background: linear-gradient(180deg, transparent, rgba(23, 20, 31, 0.97) 35%);
+
 }
 .xp {
   display: flex;
@@ -474,7 +475,7 @@ select {
   font: inherit;
 }
 .missing { color: var(--gold-hi); font-size: 0.92rem; }
-.actions { background: var(--panel); }
+
 .bag { max-height: 5rem; overflow: auto; }
 @media (max-width: 620px), (max-height: 480px) {
   .metric small:last-child, .metric .bar { display: none; }
@@ -492,10 +493,78 @@ select {
   .actions .btn { padding: 0.4rem; font-size: 1rem; }
   .detail { padding: 0.5rem; }
 }
-.workshop { position: relative; margin-left: auto; flex: 0 0 96px; height: 66px; border: 2px solid #624032; }
-@media (max-width: 1050px) {
-  .workshop { flex-basis: 68px; height: 48px; }
-  .head { flex-wrap: wrap; }
-  .head > div:not(.workshop) { flex: 1 1 9rem; }
+
+
+.smith { grid-template-areas: "work" "stats" "bag"; grid-template-rows: minmax(0, 1fr) auto auto; }
+.cols { grid-area: work; }
+.metrics { grid-area: stats; }
+.bag { grid-area: bag; }
+.smith .metric, .smith .bag {
+  background: linear-gradient(90deg, #110d0fb3, #20191b70);
+  border: 0;
+  border-top: 1px solid #e4d8be5c;
+  box-shadow: none;
 }
+.list, .detail {
+  border: 8px solid transparent;
+  border-image: var(--corners) 10;
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px #eee6d570, 0 5px 20px #09060a36;
+}
+.detail:not(.empty) { grid-template-rows: minmax(0, 1fr) auto; }
+.description { display: grid; gap: .55rem; align-content: start; padding-right: .3rem; }
+@media (min-width: 900px) {
+  .description .facts { grid-template-columns: 1fr 1fr; }
+  .facts section:last-child { grid-column: 1 / -1; }
+}
+.head { padding-bottom: .7rem; border-bottom: 1px solid #e2d6bc80; }
+h2 { font: 400 1.8rem/1.35 var(--display); letter-spacing: .1em; }
+h2 .tag { font: .82rem/1.5 var(--font); letter-spacing: 0; }
+.section-title { font: 500 1.07rem/1.35 var(--display); color: #ebddbf; }
+.section-title::after {
+  content: ''; height: 1px; flex: 1;
+  background: linear-gradient(90deg,#e8d6ac73,transparent);
+}
+.bp { border-bottom-color: #e4e6ec25; padding: .4rem .55rem; }
+.bp b { font: 500 1.12rem/1.4 var(--display); letter-spacing: .06em; }
+.bp.active {
+  background: var(--selection);
+  border-color: #d6eeffbd;
+  box-shadow: inset 0 0 10px #b1e4ff33;
+}
+.bp.active::before {
+  content: ''; width: 7px; height: 7px; position: absolute; left: -4px;
+  background: #eafaff; box-shadow: 0 0 9px #a5e5ff; transform: rotate(45deg);
+}
+.facts { grid-template-columns: 1fr; gap: .7rem; }
+.body, .skill { font-size: 1rem; line-height: 1.55; }
+.hint, .rule { font-size: .88rem; }
+.actions {
+  background: transparent;
+  border-top: 1px solid #e0d5bf66;
+  padding: .5rem;
+}
+@media (min-width: 900px) and (min-height: 520px) {
+  .smith { padding: 2vh 1vw 0; gap: 1.4vh; }
+  .cols {
+    grid-template-columns: clamp(19rem, 26vw, 27rem) clamp(30rem, 38vw, 40rem);
+    justify-content: space-between;
+    align-items: start;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .list, .detail { max-height: 100%; padding: .65rem .85rem; }
+  .list { margin-top: 1vh; max-height: calc(100% - 1vh); }
+  .metrics { gap: 0; }
+  .metric { padding-inline: 1.5rem; }
+  .metric small:first-child { display: inline; margin-right: 1em; font: 1rem var(--display); color: var(--gold-hi); }
+  .metric .bar { display: inline-block; width: 25%; margin-left: .8rem; }
+}
+@media (max-width: 620px) {
+  .smith { padding: 4px; }
+  .list, .detail { outline: none; }
+  .actions { padding: .25rem; }
+  .xp { flex: 1; }
+}
+
 </style>

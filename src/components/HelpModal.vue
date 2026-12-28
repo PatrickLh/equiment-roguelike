@@ -92,7 +92,8 @@ const rules: [string, string][] = [
   display: grid;
   place-items: center;
   padding: 1rem;
-  background: rgba(5, 4, 10, 0.78);
+  background: #060a155e;
+  backdrop-filter: blur(2px);
   animation: fade-in 0.2s ease-out;
 }
 .box {

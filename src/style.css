@@ -1,20 +1,33 @@
+@font-face {
+  font-family: "Ember Serif";
+  src: url("/fonts/ember-serif.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Ember Sans";
+  src: url("/fonts/ember-sans.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
 :root {
   --bg: #0d0b12;
-  --panel: #17141f;
-  --panel-2: #1f1a2b;
-  --panel-3: #282138;
-  --line: #2e2840;
-  --line-hi: #4a3f66;
-  --text: #e8e2d6;
-  --muted: #9a93a8;
-  --dim: #736b88;
-  --gold: #e0b45c;
-  --gold-hi: #ffd98a;
+  --panel: #18202a;
+  --panel-2: #202934;
+  --panel-3: #2d3742;
+  --line: #c5cbd336;
+  --line-hi: #b9c6cf73;
+  --text: #f6f3e9;
+  --muted: #c9cbd1;
+  --dim: #aeb4bd;
+  --gold: #e2cfad;
+  --gold-hi: #fff1cf;
   --ember: #ff7a2a;
   --hp: #e5484d;
   --xp: #4aa8ff;
-  --good: #5cc26a;
-  --bad: #ff5f6d;
+  --good: #98d6bc;
+  --bad: #ffa291;
   --skill: #b877ff;
   --r0: #9aa4ad;
   --r1: #5cc26a;
@@ -23,7 +36,11 @@
   --r4: #ffa640;
   --r5: #ff5f6d;
   --radius: 0px;
-  --font: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --display: "Ember Serif", "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif;
+  --glass: linear-gradient(105deg, #110e10bd, #211a1b91 65%, #15121680);
+  --corners: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath fill='none' stroke='%23fff2d3' stroke-opacity='.85' d='M.5 10V.5H10M30 .5h9.5V10M.5 30v9.5H10M30 39.5h9.5V30M3 7L7 3M33 3l4 4M3 33l4 4M33 37l4-4'/%3E%3C/svg%3E");
+  --selection: linear-gradient(180deg, #a3eaff63, transparent 19% 78%, #96dcff66), linear-gradient(90deg, #123850d6, #16668ecc 46%, #19354e91);
+  --font: "Ember Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 html {
@@ -193,8 +210,8 @@ img {
   padding: 0.3rem 0.9rem;
   border: 1px solid var(--line-hi);
   border-radius: 0;
-  background: linear-gradient(#393145 50%, #30283b 50%);
-  box-shadow: inset 0 2px #ffffff19, inset 0 -3px #100e19;
+  background: linear-gradient(105deg, #141b28da, #263445ad);
+  box-shadow: inset 0 1px #ffffff12;
   color: var(--text);
   font-weight: 600;
   line-height: 1.2;
@@ -216,11 +233,11 @@ img {
   opacity: 0.42;
 }
 .btn.primary {
-  border-color: #f0c876;
-  background: linear-gradient(180deg, #f3cd7c 50%, #e6ae51 50%);
-  color: #2a1c0a;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.25);
-  box-shadow: inset 0 2px #ffe6a6, inset 0 -3px #ad6d25, 0 2px #20141a;
+  border-color: #cbe8f5bd;
+  background: linear-gradient(100deg, #284d68e6, #416e87df 60%, #203f57e6);
+  color: #fff;
+  text-shadow: 0 1px 3px #06111e;
+  box-shadow: inset 0 0 9px #b2e4ff30, 0 0 9px #94d7ff21;
 }
 .btn.primary:active:not(:disabled) {
   transform: translateY(1px);
@@ -258,10 +275,10 @@ img {
 }
 
 .panel {
-  background: linear-gradient(180deg, rgba(34, 28, 50, 0.95), rgba(23, 20, 31, 0.97));
+  background: var(--glass);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  box-shadow: 0 3px #100d16, inset 0 2px #ffffff0d, inset 0 -2px #100d1680;
+  box-shadow: 0 5px 19px #080b132e, inset 0 1px #ffffff14;
 }
 .section-title {
   display: flex;
@@ -349,7 +366,7 @@ img {
 .scroll {
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: #3d3556 transparent;
+  scrollbar-color: #aebaca70 transparent;
 }
 .scroll::-webkit-scrollbar {
   width: 8px;
@@ -413,4 +430,30 @@ img {
 
 @media (pointer: coarse) {
   .village .foot .btn { min-height: 40px; padding-inline: 8px; }
+}
+
+h1, h2, h3, .btn, .section-title, .brand, .tab {
+  font-family: var(--display);
+  font-weight: 500;
+}
+.btn, .panel, .chip { font-variant-numeric: tabular-nums; }
+.panel { text-shadow: 0 1px 3px #050913; }
+.section-title { font-size: .94rem; }
+button:focus-visible { outline: 2px solid #d5efff; outline-offset: -2px; }
+@keyframes menu-in {
+  from { opacity: 0; translate: 0 6px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .village .content > *, .village .places, .title .menu, .help .box, .mixer[open], .smith .detail {
+    animation: menu-in 210ms ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .village button, .title button, .village .tab img { transition: none; }
+  .help, .craft .reveal { animation: none; }
+}
+
+.btn.sm, .btn small, .section-title em, .card .offset, .battle .btn, .chip {
+  font-family: var(--font);
 }
