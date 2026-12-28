@@ -5,6 +5,7 @@
 //   node scripts/measure.mjs [width] [height] [url-query]
 //
 // Prints the SMOKE report line the page produced, plus viewport facts.
+import { writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { get } from 'node:http'
 
@@ -75,19 +76,43 @@ async function main() {
   }
 
   await send('Page.enable')
+  // Set the viewport before the smoke session can interact with any controls.
+  await send('Emulation.setDeviceMetricsOverride', {
+    width, height, deviceScaleFactor: emulate ? 3 : 1, mobile: emulate,
+  })
+  if (emulate) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
   await send('Page.navigate', { url: URL })
-  await sleep(2500)
-  if (emulate) {
-    // Apply the phone viewport after the first paint; the emulation survives
-    // while the session replays, and media queries re-evaluate at once.
-    await send('Emulation.setDeviceMetricsOverride', {
-      width,
-      height,
-      deviceScaleFactor: 3,
-      mobile: true,
+
+  if (query === 'scenes') {
+    await sleep(1000)
+    const shot = await send('Runtime.evaluate', {
+      expression: `(async () => {
+        const { villageScene, forgeScene, expeditionScene } = await import('/src/view/scene.ts')
+        const sheet = document.createElement('canvas')
+        sheet.width = 1158
+        sheet.height = 654
+        const brush = sheet.getContext('2d')
+        brush.imageSmoothingEnabled = false
+        brush.fillStyle = '#171320'
+        brush.fillRect(0, 0, sheet.width, sheet.height)
+        const scenes = [villageScene(), forgeScene(), expeditionScene(false), expeditionScene(true)]
+        scenes.forEach((scene, index) => {
+          const tile = document.createElement('canvas')
+          tile.width = scene.w
+          tile.height = scene.h
+          scene.draw(tile.getContext('2d'), 2)
+          const x = index % 2 * 582, y = Math.floor(index / 2) * 330
+          if (index === 1) brush.drawImage(tile, x + 64, y + 8, 448, 308)
+          else brush.drawImage(tile, x, y, 576, 324)
+        })
+        return sheet.toDataURL().split(',')[1]
+      })()`,
+      awaitPromise: true, returnByValue: true,
     })
-    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
-    await sleep(600)
+    if (!shot.result.value) throw new Error(shot.exceptionDetails?.exception?.description)
+    writeFileSync('docs/scene-preview.png', Buffer.from(shot.result.value, 'base64'))
+    chrome.kill()
+    return
   }
 
   // Poll until the page's session reports itself done.
@@ -117,9 +142,12 @@ async function main() {
       console.log(`viewport=${facts.vp} root=${facts.root} coarse=${facts.coarse} overflowX=${facts.overflowX}`)
       if (facts.mapRect) console.log(`map=${facts.mapRect} scroll=${facts.hostScroll}`)
       console.log(facts.text)
+      if (!facts.text.startsWith('SMOKE-OK') || facts.vp !== width + 'x' + height) {
+        throw new Error('Smoke session or viewport check failed')
+      }
       break
     }
-    if (i === 119) console.log('TIMEOUT', JSON.stringify(facts))
+    if (i === 119) throw new Error('TIMEOUT ' + JSON.stringify(facts))
   }
   chrome.kill()
   process.exit(0)

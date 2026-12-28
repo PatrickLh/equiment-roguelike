@@ -25,8 +25,8 @@
     "desc": "部族里最强壮的哥布林，必定带着一张图纸。"
   },
   {
-    "id": "treant", "name": "腐根树妖", "kind": "boss", "tier": 1, "hp": 120, "atk": 10, "def": 3, "xp": 45, "gold": [30, 45], "sight": 10,
-    "summon": { "id": "slime", "every": 4, "max": 2 },
+    "id": "treant", "name": "腐根树妖", "kind": "boss", "tier": 1, "hp": 55, "atk": 11, "def": 1, "xp": 45, "gold": [30, 45], "sight": 10,
+    "summon": { "id": "slime", "every": 6, "max": 2 },
     "drops": [{ "id": "rotroot_heart", "chance": 1 }, { "id": "wood", "chance": 1, "min": 2, "max": 4 }],
     "art": "treant", "palette": "boss1",
     "desc": "迷雾森林深处的腐烂古树，会不断召唤史莱姆。"
@@ -58,10 +58,10 @@
     "desc": "生前是矿卫队长，必定带着一张图纸。"
   },
   {
-    "id": "magma_golem", "name": "熔岩巨像", "kind": "boss", "tier": 2, "hp": 230, "atk": 22, "def": 8, "xp": 85, "gold": [60, 90], "sight": 10,
+    "id": "magma_golem", "name": "熔岩巨像", "kind": "boss", "tier": 2, "hp": 145, "atk": 23, "def": 5, "xp": 85, "gold": [60, 90], "sight": 10,
     "aoe": { "every": 4, "mult": 1.6 },
     "drops": [{ "id": "magma_core", "chance": 1 }, { "id": "mithril_ore", "chance": 1, "min": 2, "max": 3 }],
     "art": "golem", "palette": "boss2",
-    "desc": "矿坑最深处的熔岩巨像。每隔几回合会蓄力横扫周围，看到蓄力就快跑开。"
+    "desc": "矿坑最深处的熔岩巨像。每隔几回合会蓄力横扫周围，看到蓄力后，下一回合优先格挡。"
   }
 ]

@@ -12,6 +12,7 @@ export type Sfx =
   | 'levelup'
   | 'stairs'
   | 'craft'
+  | 'block'
   | 'socket'
   | 'learn'
   | 'fire'
@@ -25,7 +26,20 @@ export type Sfx =
   | 'clear'
   | 'warn'
 
-export type MusicMode = 'off' | 'village' | 'dungeon' | 'boss'
+export type MusicMode = 'off' | 'title' | 'village' | 'forest' | 'mine' | 'boss'
+export const defaultLevels = { music: 65, effects: 90, ambience: 45 }
+export type Channel = keyof typeof defaultLevels
+
+export function readLevels(raw: string | null): typeof defaultLevels {
+  const levels = { ...defaultLevels }
+  try {
+    const saved = JSON.parse(raw ?? '{}')
+    for (const key of Object.keys(levels) as Channel[]) {
+      if (Number.isFinite(saved?.[key])) levels[key] = Math.round(Math.max(0, Math.min(100, saved[key])))
+    }
+  } catch { /* Leave malformed settings at the defaults. */ }
+  return levels
+}
 
 interface ToneSpec {
   freq: number
@@ -80,6 +94,13 @@ const RECIPES: Record<Sfx, Recipe> = {
       { freq: 900, type: 'triangle', dur: 0.14, vol: 0.2, delay: 0.13 },
     ],
   },
+  block: {
+    noise: [{ dur: 0.085, vol: 0.18, filter: 2300 }],
+    tones: [
+      { freq: 355, to: 280, type: 'triangle', dur: 0.12, vol: 0.16 },
+      { freq: 1370, type: 'sine', dur: 0.18, vol: 0.055 },
+    ],
+  },
   socket: { tones: [{ freq: 700, type: 'square', dur: 0.03, vol: 0.1 }, { freq: 1050, type: 'square', dur: 0.05, vol: 0.1, delay: 0.04 }] },
   learn: { tones: [784, 988, 1175, 1568].map((freq, i) => ({ freq, type: 'sine' as const, dur: 0.16, vol: 0.16, delay: i * 0.07 })) },
   fire: {
@@ -126,6 +147,20 @@ interface Pattern {
 }
 
 const PATTERNS: Record<Exclude<MusicMode, 'off'>, Pattern> = {
+  title: {
+    bpm: 52, base: 293.66,
+    lead: [0, null, 7, null, null, 10, 14, null, 12, null, null, 5, 7, null, null, null],
+    leadType: 'sine', leadVol: 0.13, leadDur: 3.8,
+    bass: [-12, null, null, null, null, null, -17, null, -14, null, null, null, -19, null, null, null],
+    bassType: 'triangle', bassVol: 0.09,
+  },
+  mine: {
+    bpm: 66, base: 196,
+    lead: [null, 7, null, null, 8, null, 3, null, null, null, 0, null, 7, null, -2, null],
+    leadType: 'sine', leadVol: 0.105, leadDur: 2.2,
+    bass: [-12, null, null, -12, null, null, -9, null, -17, null, null, null, -14, null, null, null],
+    bassType: 'triangle', bassVol: 0.14,
+  },
   village: {
     bpm: 76,
     base: 261.63,
@@ -137,7 +172,7 @@ const PATTERNS: Record<Exclude<MusicMode, 'off'>, Pattern> = {
     bassType: 'sine',
     bassVol: 0.16,
   },
-  dungeon: {
+  forest: {
     bpm: 58,
     base: 220,
     lead: [0, null, null, 3, null, null, 7, null, null, null, 5, null, null, 3, null, null],
@@ -166,11 +201,15 @@ const semitone = (base: number, offset: number): number => base * Math.pow(2, of
 export class AudioEngine {
   private ctx: AudioContext | null = null
   private master: GainNode | null = null
+  private levels = { ...defaultLevels }
+  private buses: Record<Channel, GainNode> | null = null
   private musicBus: GainNode | null = null
+  private ambience: GainNode | null = null
+  private hidden = false
   private noiseBuffer: AudioBuffer | null = null
   private timer: number | null = null
   private step = 0
-  private mode: MusicMode = 'off'
+  private mode: MusicMode = 'title'
   private muted = false
 
   // Browsers only allow sound after a user gesture, so call this on the first tap or key.
@@ -183,11 +222,15 @@ export class AudioEngine {
       const ctx = new AudioContext()
       this.ctx = ctx
       this.master = ctx.createGain()
-      this.master.gain.value = this.muted ? 0 : 0.6
+      this.master.gain.value = this.muted || this.hidden ? 0 : 0.6
       this.master.connect(ctx.destination)
-      this.musicBus = ctx.createGain()
-      this.musicBus.gain.value = 0.7
-      this.musicBus.connect(this.master)
+      const bus = (channel: Channel) => {
+        const gain = ctx.createGain()
+        gain.gain.value = this.levels[channel] / 100
+        gain.connect(this.master!)
+        return gain
+      }
+      this.buses = { music: bus('music'), effects: bus('effects'), ambience: bus('ambience') }
       const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
       const data = buffer.getChannelData(0)
       let seed = 22222
@@ -202,19 +245,32 @@ export class AudioEngine {
     }
   }
 
+  setLevels(levels: typeof defaultLevels): void {
+    this.levels = { ...levels }
+    if (!this.buses || !this.ctx) return
+    for (const key of Object.keys(levels) as Channel[]) {
+      this.buses[key].gain.setTargetAtTime(levels[key] / 100, this.ctx.currentTime, 0.018)
+    }
+  }
+
+  setHidden(hidden: boolean): void {
+    this.hidden = hidden
+    this.setMuted(this.muted)
+  }
+
   isMuted(): boolean {
     return this.muted
   }
 
   setMuted(muted: boolean): void {
     this.muted = muted
-    if (this.master && this.ctx) this.master.gain.setTargetAtTime(muted ? 0 : 0.6, this.ctx.currentTime, 0.02)
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(muted || this.hidden ? 0 : 0.6, this.ctx.currentTime, 0.02)
   }
 
   play(name: Sfx): void {
     const ctx = this.ctx
-    const master = this.master
-    if (!ctx || !master || this.muted) return
+    const master = this.buses?.effects
+    if (!ctx || !master || this.muted || this.hidden) return
     const recipe = RECIPES[name]
     for (const tone of recipe.tones ?? []) this.tone(ctx, master, tone)
     for (const noise of recipe.noise ?? []) this.burst(ctx, master, noise)
@@ -228,21 +284,62 @@ export class AudioEngine {
       window.clearInterval(this.timer)
       this.timer = null
     }
+    // Only the outgoing scene fades. The effects bus stays live through transitions.
+    for (const bus of [this.musicBus, this.ambience]) {
+      if (!bus || !this.ctx) continue
+      bus.gain.setTargetAtTime(0, this.ctx.currentTime, 0.13)
+      window.setTimeout(() => bus.disconnect(), 850)
+    }
+    this.musicBus = this.ambience = null
     if (mode !== 'off') this.schedule()
   }
 
   private schedule(): void {
-    if (!this.ctx || this.mode === 'off') return
+    if (!this.ctx || !this.buses || this.mode === 'off') return
+    const ctx = this.ctx
+    const fadeIn = (out: GainNode) => {
+      const bus = ctx.createGain()
+      bus.gain.value = 0
+      bus.gain.setTargetAtTime(1, ctx.currentTime, 0.22)
+      bus.connect(out)
+      return bus
+    }
+    this.musicBus = fadeIn(this.buses.music)
+    this.ambience = fadeIn(this.buses.ambience)
     const pattern = PATTERNS[this.mode]
-    this.timer = window.setInterval(() => this.stepOnce(pattern), (60000 / pattern.bpm / 4) * 1000)
+    this.stepOnce(pattern)
+    this.timer = window.setInterval(() => this.stepOnce(pattern), 15000 / pattern.bpm)
+  }
+
+  private environment(ctx: AudioContext, step: number): void {
+    const bus = this.ambience
+    if (!bus || this.levels.ambience === 0) return
+    if (this.mode === 'forest' || this.mode === 'title') {
+      if (step % 3 === 0) this.burst(ctx, bus, { dur: 0.98, vol: 0.105, filter: 650, filterTo: 230 })
+      if (this.mode === 'forest' && step === 19) {
+        this.voice(bus, 1830, 'sine', 0.14, 0.027, ctx.currentTime, 2240)
+        this.voice(bus, 1970, 'sine', 0.17, 0.019, ctx.currentTime + 0.17, 1590)
+      }
+    } else if (this.mode === 'mine') {
+      if (step % 4 === 0) this.burst(ctx, bus, { dur: 0.95, vol: 0.17, filter: 235, filterTo: 100 })
+      if (step === 6 || step === 27) {
+        for (const delay of [0, 0.24, 0.48])
+          this.voice(bus, 540, 'sine', 0.19, 0.065 / (1 + delay * 12), ctx.currentTime + delay, 930)
+      }
+    } else if (this.mode === 'village') {
+      if (step % 4 === 0) this.burst(ctx, bus, { dur: 0.98, vol: 0.095, filter: 510, filterTo: 190 })
+      if ([1, 8, 13, 24, 26].includes(step)) this.burst(ctx, bus, { dur: 0.055, vol: 0.07, filter: 2600, filterTo: 600 })
+    }
   }
 
   private stepOnce(pattern: Pattern): void {
     const ctx = this.ctx
     const bus = this.musicBus
-    if (!ctx || !bus || this.muted) return
+    if (!ctx || !bus || this.muted || this.hidden || ctx.state !== 'running') return
+    this.environment(ctx, this.step % 32)
     const i = this.step % 16
     this.step++
+    if (!this.levels.music) return
     const stepDur = 60 / pattern.bpm / 4
     const at = ctx.currentTime + 0.04
     const lead = pattern.lead[i]

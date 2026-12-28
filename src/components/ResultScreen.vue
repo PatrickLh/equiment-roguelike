@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { canAfford } from '../core/village'
 import { BLUEPRINTS, DUNGEON_LIST, DUNGEONS, SKILLS } from '../core/data'
 import type { RunResult } from '../core/types'
 import { blueprintIcon, crownIcon, heroIcon, itemIcon, uiIcon } from '../ui/icons'
@@ -7,6 +8,7 @@ import { blueprintName, lootIcon, lootName, slotName, tierName } from '../ui/for
 import { useController } from '../ui/use'
 
 const c = useController()
+const craftable = computed(() => c.v.blueprints.filter(id => canAfford(c.v.bag, BLUEPRINTS[id].cost)))
 const result = computed(() => c.state.value.lastResult)
 const firstClear = computed(() => {
   const p = c.state.value.pending
@@ -59,6 +61,7 @@ const lootKey = (r: RunResult, list: 'gained' | 'lost', i: number): string => `$
           <h1><img class="px s32" :src="head.medal" alt="">{{ head.title }}</h1>
           <p class="muted">{{ head.line }}</p>
           <p class="badges">
+            <em v-if="result.apprenticePelts" class="tag done">师父赠礼 · 狼皮 ×{{ result.apprenticePelts }} 已存入村庄</em>
             <em v-if="result.firstClear" class="tag">首次通关</em>
             <em v-if="head.boss" class="tag boss">Boss 已击败</em>
             <em v-if="head.gold" class="tag done">通关金币 +{{ head.gold }}</em>
@@ -69,7 +72,7 @@ const lootKey = (r: RunResult, list: 'gained' | 'lost', i: number): string => `$
 
       <div class="cols">
         <section>
-          <h3 class="section-title">带回村庄</h3>
+          <h3 class="section-title">{{ result.outcome === 'dead' ? '抢救成功' : '带回村庄' }} · {{ result.gained.length }} 项</h3>
           <p v-if="!result.gained.length" class="dim small">两手空空。</p>
           <ul class="loot">
             <li v-for="(e, i) in result.gained" :key="lootKey(result, 'gained', i)">
@@ -79,7 +82,7 @@ const lootKey = (r: RunResult, list: 'gained' | 'lost', i: number): string => `$
           </ul>
         </section>
         <section v-if="result.lost.length">
-          <h3 class="section-title">留在副本里</h3>
+          <h3 class="section-title"><span class="bad">已丢失 · {{ result.lost.length }} 项</span></h3>
           <ul class="loot lost">
             <li v-for="(e, i) in result.lost" :key="lootKey(result, 'lost', i)">
               <span class="tile plain small"><img class="px" :src="lootIcon(e)" alt=""></span>
@@ -105,7 +108,9 @@ const lootKey = (r: RunResult, list: 'gained' | 'lost', i: number): string => `$
       </section>
 
       <footer>
-        <span class="muted small">战利品已放入材料袋和仓库。</span>
+        <span v-if="firstClear" class="gold">先选择一张首通图纸</span>
+        <button v-else-if="craftable.length" class="btn" @click="c.dismissResult('smith')">去铁匠铺 · 可打造 {{ craftable.length }} 张图纸</button>
+        <span v-else class="muted small">{{ result.outcome === 'dead' ? '永久装备已保留' : '本次收益已入库' }}</span>
         <button class="btn primary lg" :disabled="!!firstClear" @click="c.dismissResult()">回到村庄</button>
       </footer>
     </div>
@@ -272,5 +277,13 @@ footer {
   gap: 0.6rem;
   padding-top: 0.6rem;
   border-top: 1px solid var(--line);
+}
+footer { flex-wrap: wrap; }
+.box { max-height: calc(100dvh - 2rem); grid-template-rows: none; grid-auto-rows: max-content; }
+.cols { overflow: visible; }
+.loot li { padding: 5px; border-left: 2px solid var(--good); background: #17151f; }
+.lost li { border-color: var(--bad); }
+@media (max-width: 520px) {
+  footer .btn { flex: 1 1 100%; min-height: 40px; }
 }
 </style>

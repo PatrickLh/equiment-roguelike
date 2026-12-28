@@ -17,7 +17,7 @@ export function playerView(c: Ctx): PlayerView {
   return { stats, traits }
 }
 
-function elementMultiplier(view: PlayerView, elem: Elem): number {
+export function elementMultiplier(view: PlayerView, elem: Elem): number {
   if (elem !== 'fire') return 1
   return 1 + view.stats.fire / 100 + (view.traits.has('fire_power') ? 0.3 : 0)
 }
@@ -60,6 +60,11 @@ export function gainXp(c: Ctx, amount: number): void {
 }
 
 // Damage from a monster to the player. Returns 0 when dodged.
+export function mitigatedDamage(view: PlayerView, hp: number, amount: number): number {
+  if (view.traits.has('last_stand') && hp < view.stats.maxHp * 0.3) amount = Math.max(1, Math.round(amount / 2))
+  return Math.max(1, Math.round(amount * view.stats.dmgTaken))
+}
+
 export function hitPlayer(c: Ctx, attacker: Monster, mult = 1): number {
   const p = c.st.run!.player
   const view = playerView(c)
@@ -68,8 +73,7 @@ export function hitPlayer(c: Ctx, attacker: Monster, mult = 1): number {
     return 0
   }
   let amount = damageRoll(c.rng, attacker.atk, view.stats.def, mult)
-  if (view.traits.has('last_stand') && p.hp < view.stats.maxHp * 0.3) amount = Math.max(1, Math.round(amount / 2))
-  amount = Math.max(1, Math.round(amount * view.stats.dmgTaken))
+  amount = mitigatedDamage(view, p.hp, amount)
 
   // Card battles absorb damage with block first.
   const b = c.st.run?.battle

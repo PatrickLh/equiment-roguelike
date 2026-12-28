@@ -4,7 +4,8 @@ import { Game } from '../src/core/game'
 import { reachableNodes } from '../src/core/route'
 import { playDungeon } from '../src/core/sim'
 import type { BattleCard, Item } from '../src/core/types'
-import { syncEnabled } from '../src/core/village'
+import { computeStats, contentUid } from '../src/core/items'
+import { previewSocket, syncEnabled } from '../src/core/village'
 
 function weapon(bp: string, over: Partial<Item> = {}): Item {
   return { uid: 900, bp, slot: 'weapon', tier: 1, base: { atk: 5, def: 0, hp: 0 }, offset: 0, affixes: [], sockets: [], rarity: 0, ...over }
@@ -103,6 +104,61 @@ describe('a new game', () => {
     expect(g.enterDungeon('old_mine')).toBe(false)
     expect(g.enterDungeon('mist_forest')).toBe(true)
     expect(g.st.run?.player.hp).toBe(29)
+  })
+
+  it('previews sockets without changing inventory and matches the committed stats and deck', () => {
+    const g = Game.newGame(2)
+    const v = g.st.village
+    const w = v.equip.weapon!
+    w.sockets = [null, null, null]
+    v.components = [
+      { kind: 'affix', affix: { uid: 901, id: 'power', strength: 1, value: 2 } },
+      { kind: 'skill', skill: { uid: 902, id: 'fireball', level: 1 } },
+      { kind: 'skill', skill: { uid: 903, id: 'fireball', level: 2 } },
+    ]
+    for (const [index, comp] of [...v.components].entries()) {
+      const before = g.serialize()
+      const preview = previewSocket(g.st, 'weapon', index, comp)!
+      expect(g.serialize()).toBe(before)
+      expect(g.socket(w.uid, index, contentUid(comp))).toBe(true)
+      expect(v.equip.weapon).toEqual(preview.item)
+      expect(computeStats(v, 1).stats).toEqual(preview.stats)
+      expect(v.enabled).toEqual(preview.enabled)
+      expect(previewSocket(g.st, 'weapon', index, comp)).toBeNull()
+    }
+    expect(v.enabled).toContain(902)
+    expect(v.enabled).not.toContain(903)
+    expect(g.unsocket(w.uid, 0)).toBe(true)
+    expect(v.equip.weapon?.sockets[0]).toBeNull()
+  })
+
+  it('protects locked items through equipment changes and saves', () => {
+    const g = Game.newGame(2)
+    g.st.village.bag.wolf_pelt = 3
+    const { uid } = g.craft('leather_cap')!
+    expect(g.setItemLock(uid, true)).toBe(true)
+    expect(g.sell(uid)).toBe(0)
+    expect(g.equip(uid)).toBe(true)
+    const restored = Game.deserialize(g.serialize())!
+    expect(restored.dismantle(uid, { kind: 'skill' })).toBeNull()
+    expect(restored.st.village.equip.helmet?.locked).toBe(true)
+    restored.unequip('helmet')
+    expect(restored.sell(uid)).toBe(0)
+    expect(restored.setItemLock(uid, false)).toBe(true)
+    expect(restored.sell(uid)).toBeGreaterThan(0)
+  })
+
+  it('equips consecutive forge results and returns the previous item to storage', () => {
+    const g = Game.newGame(2)
+    const v = g.st.village
+    v.bag.wolf_pelt = 6
+    const first = g.craft('leather_cap')!
+    expect(g.equip(first.uid)).toBe(true)
+    const next = g.craft('leather_cap')!
+    expect(g.equip(next.uid)).toBe(true)
+    expect(v.equip.helmet?.uid).toBe(next.uid)
+    expect(v.warehouse.filter(item => item.uid === first.uid)).toHaveLength(1)
+    expect(v.warehouse.some(item => item.uid === next.uid)).toBe(false)
   })
 
   it('hands down one blueprint so the first craft is within reach', () => {
@@ -404,5 +460,36 @@ describe('the headless player', () => {
       expect(g.st.lastResult).toBeNull()
       expect(g.st.village.stats.runs).toBe(1)
     }
+  })
+})
+
+describe('apprentice materials', () => {
+  it('banks the gift once, across a save and a second expedition', () => {
+    const g = enter(17)
+    const run = g.st.run!
+    expect(run.route.layers).toHaveLength(10)
+    g.moveTo(reachableNodes(run.route, -1)[0].id)
+    resolveBattles(g)
+    expect(g.st.village.bag.wolf_pelt).toBe(3)
+    expect(run.loot.materials.wolf_pelt).toBeUndefined()
+    const restored = Game.deserialize(g.serialize())!
+    restored.scroll()
+    expect(restored.st.lastResult?.apprenticePelts).toBe(3)
+    restored.dismissResult()
+    restored.enterDungeon('mist_forest')
+    restored.moveTo(reachableNodes(restored.st.run!.route, -1)[0].id)
+    resolveBattles(restored)
+    expect(restored.st.village.bag.wolf_pelt).toBe(3)
+    expect(restored.st.run!.apprenticePelts).toBeUndefined()
+  })
+
+  it('does not pay on immediate retreat and reports saved route length', () => {
+    const g = enter(19)
+    const layers = g.st.run!.route.layers
+    while (layers.length < 16) layers.push([])
+    const restored = Game.deserialize(g.serialize())!
+    restored.scroll()
+    expect(restored.st.lastResult?.total).toBe(16)
+    expect(restored.st.village.bag.wolf_pelt).toBeUndefined()
   })
 })

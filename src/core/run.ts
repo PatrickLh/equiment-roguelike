@@ -318,6 +318,14 @@ function battleVictory(c: Ctx): void {
   run.monsters = []
   c.emit({ t: 'battleEnd', won: true })
   c.note('战斗胜利！', 'good')
+  const v = c.st.village
+  if (run.dungeon === 'mist_forest' && !v.apprenticeReward && !v.stats.crafts && !v.stats.clears) {
+    const qty = BLUEPRINTS.leather_cap.cost.wolf_pelt
+    addMaterial(v.bag, 'wolf_pelt', qty)
+    v.apprenticeReward = true
+    run.apprenticePelts = qty
+    c.note(`首战奖励！师父已将狼皮 ×${qty} 存入村庄，可打造皮帽。`, 'good')
+  }
   const node = currentNode(c)
   if (node?.kind === 'boss') {
     c.emit({ t: 'clear' })
@@ -525,10 +533,11 @@ export function finishRun(c: Ctx, outcome: Exclude<RunStatus, 'active'>, kept?: 
   if (run.bossDead && !v.bossKilled.includes(run.dungeon)) v.bossKilled.push(run.dungeon)
 
   st.lastResult = {
+    apprenticePelts: run.apprenticePelts,
     dungeon: run.dungeon,
     outcome,
     steps: run.steps,
-    total: routeLayers(d),
+    total: run.route.layers.length,
     kills: run.kills,
     level: run.player.level,
     gained,

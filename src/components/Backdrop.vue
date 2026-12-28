@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { forgeScene, villageScene } from '../view/scene'
+import { expeditionScene, forgeScene, villageScene } from '../view/scene'
 
-const props = withDefaults(defineProps<{ kind?: 'village' | 'forge' }>(), { kind: 'village' })
+const props = withDefaults(defineProps<{ kind?: 'village' | 'forge' | 'forest' | 'mine' }>(), { kind: 'village' })
 
 const el = ref<HTMLCanvasElement | null>(null)
 let stop = (): void => {}
@@ -10,9 +10,12 @@ let stop = (): void => {}
 onMounted(() => {
   const canvas = el.value!
   const ctx = canvas.getContext('2d')!
-  const scene = props.kind === 'forge' ? forgeScene() : villageScene()
+  const scene = props.kind === 'forge' ? forgeScene()
+    : props.kind === 'village' ? villageScene() : expeditionScene(props.kind === 'mine')
   canvas.width = scene.w
   canvas.height = scene.h
+  scene.draw(ctx, 0)
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
   let frame = 0
   let last = 0
   const loop = (now: number): void => {
@@ -26,11 +29,11 @@ onMounted(() => {
   stop = (): void => cancelAnimationFrame(frame)
 })
 
-onBeforeUnmount(stop)
+onBeforeUnmount(() => stop())
 </script>
 
 <template>
-  <canvas ref="el" class="backdrop" aria-hidden="true" />
+  <canvas ref="el" :data-scene="kind" class="backdrop" aria-hidden="true" />
 </template>
 
 <style scoped>

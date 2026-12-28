@@ -10,11 +10,12 @@ import { floorScale } from '../core/formulas'
 import { nodeOf, reachableNodes } from '../core/route'
 import type { DismantleChoice } from '../core/village'
 import type { BattleCard, EventKind, Ev, GameState, Intent, Item, LootEntry, NodeKind, NoteKind, RouteNode, SlotType, VillageState, Ware } from '../core/types'
-import { AudioEngine } from '../audio/sfx'
+import { AudioEngine, defaultLevels, readLevels, type Channel } from '../audio/sfx'
 import type { MusicMode, Sfx } from '../audio/sfx'
 import { itemIcon, materialIcon, monsterIcon, tileIcon } from './icons'
 
 export const SAVE_KEY = 'west-roguelike-glm-v2-save'
+const LEVEL_KEY = 'west-roguelike-glm-v2-levels'
 const MUTE_KEY = 'west-roguelike-glm-v2-muted'
 
 export interface Note {
@@ -202,13 +203,13 @@ function nodeTitle(n: RouteNode): string {
 function nodeIconOf(n: RouteNode, dungeon: string): string {
   switch (n.kind) {
     case 'combat':
-      return monsterIcon(MONSTERS[n.enemies[0]]?.art ?? 'slime')
+      return monsterIcon(n.enemies[0] ?? 'slime')
     case 'elite':
-      return monsterIcon(MONSTERS[DUNGEONS[dungeon]?.elite ?? '']?.art ?? 'goblin')
+      return monsterIcon(DUNGEONS[dungeon]?.elite ?? 'goblin')
     case 'chest':
       return tileIcon('chest')
     case 'boss':
-      return monsterIcon(MONSTERS[DUNGEONS[dungeon]?.boss ?? '']?.art ?? 'treant')
+      return monsterIcon(DUNGEONS[dungeon]?.boss ?? 'treant')
     default:
       return tileIcon('stairs')
   }
@@ -219,7 +220,7 @@ export class Controller {
   readonly state: ShallowRef<GameState>
   readonly screen: ComputedRef<Screen>
   readonly stats: ComputedRef<ReturnType<typeof computeStats>>
-  readonly boss: ComputedRef<{ name: string; hp: number; maxHp: number; art: string } | null>
+  readonly boss: ComputedRef<{ name: string; hp: number; maxHp: number; id: string } | null>
   readonly battle: ComputedRef<BattleView | null>
   readonly route: ComputedRef<RouteView | null>
   readonly shop: ComputedRef<WareView[] | null>
@@ -234,9 +235,10 @@ export class Controller {
   readonly notes = ref<Note[]>([])
   readonly toasts = ref<Note[]>([])
   readonly lastCraft = ref<Item | null>(null)
+  readonly levels = reactive({ ...defaultLevels })
   readonly muted = ref(false)
   readonly help = ref(false)
-  readonly tab = ref('smith')
+  readonly tab = ref('home')
   readonly overlay = reactive({ on: false, title: '', sub: '', tone: 'dark' as Tone })
   readonly audio = new AudioEngine()
   // The node whose sheet is open, and the cycle index for keyboard selection.
@@ -250,10 +252,12 @@ export class Controller {
     this.state = shallowRef({ ...game.st })
     this.hasSave.value = saved
     try {
+      Object.assign(this.levels, readLevels(localStorage.getItem(LEVEL_KEY)))
       this.muted.value = localStorage.getItem(MUTE_KEY) === '1'
     } catch {
       this.muted.value = false
     }
+    this.audio.setLevels(this.levels)
     this.audio.setMuted(this.muted.value)
     const st = this.state
     this.screen = computed<Screen>(() => {
@@ -271,7 +275,7 @@ export class Controller {
       if (run.battle?.from === 'boss') {
         const m = enemiesOf(run).find((x) => x.boss)
         const def = m ? MONSTERS[m.id] : undefined
-        return m && def ? { name: def.name, hp: m.hp, maxHp: m.maxHp, art: def.art } : null
+        return m && def ? { name: def.name, hp: m.hp, maxHp: m.maxHp, id: def.id } : null
       }
       return null
     })
@@ -282,6 +286,8 @@ export class Controller {
       const view = computeStats(st.value.village, run.player.level)
       const foes = enemiesOf(run)
       const labelOf = (m: (typeof foes)[number]): EnemyView['intent'] => {
+        if (m.burn > 0 && m.hp <= 3) return { kind: 'idle', label: '燃烧致死', damage: null }
+        if (m.stun > 0) return { kind: 'idle', label: '被缠绕', damage: null }
         const it = m.intent ?? { kind: 'idle' as const }
         if (it.kind === 'attack' || it.kind === 'sweep') {
           const d = intentDamage(view.stats.def, m, it)
@@ -293,7 +299,6 @@ export class Controller {
         }
         if (it.kind === 'charge') return { kind: it.kind, label: '蓄力', damage: null }
         if (it.kind === 'summon') return { kind: it.kind, label: '召唤', damage: null }
-        if (m.stun > 0) return { kind: 'idle', label: '被缠绕', damage: null }
         return { kind: 'idle', label: MONSTERS[m.id]?.slow ? '休整' : '待机', damage: null }
       }
       const enemies: EnemyView[] = foes.map((m) => {
@@ -301,7 +306,7 @@ export class Controller {
         return {
           uid: m.uid,
           name: def?.name ?? m.id,
-          icon: monsterIcon(def?.art ?? 'slime'),
+          icon: monsterIcon(def?.id ?? 'slime'),
           hp: m.hp,
           maxHp: m.maxHp,
           atk: m.atk,
@@ -478,20 +483,29 @@ export class Controller {
   }
 
   private sound(events: Ev[]): void {
+    // A single sweep can hit four enemies. Mix one impact per sound per command.
+    const played = new Set<Sfx>()
+    const playOnce = (sound: Sfx) => {
+      if (played.has(sound)) return
+      played.add(sound)
+      this.audio.play(sound)
+    }
     for (const e of events) {
       if (e.t === 'card') {
-        this.audio.play(SKILL_SFX[e.id] ?? (e.id === 'defend' ? 'socket' : 'slash'))
+        playOnce(SKILL_SFX[e.id] ?? (e.id === 'defend' ? 'block' : 'slash'))
+      } else if (e.t === 'block') {
+        playOnce('block')
       } else if (e.t === 'battleStart') {
         this.audio.play(e.boss ? 'door' : 'warn')
       } else if (e.t === 'battleEnd') {
-        this.audio.play(e.won ? 'clear' : 'death')
+        playOnce(e.won ? 'clear' : 'death')
       } else if (e.t === 'hit') {
-        this.audio.play(e.player ? 'hurt' : e.crit ? 'crit' : 'hit')
+        playOnce(e.player ? 'hurt' : e.crit ? 'crit' : 'hit')
       } else if (e.t === 'pickup' && e.kind === 'gold') {
         this.audio.play('coin')
       } else {
         const sfx = EVENT_SFX[e.t]
-        if (sfx) this.audio.play(sfx)
+        if (sfx) playOnce(sfx)
       }
     }
   }
@@ -499,9 +513,9 @@ export class Controller {
   private syncMusic(): void {
     const st = this.state.value
     const run = st.run
-    let mode: MusicMode = 'off'
+    let mode: MusicMode = this.started.value ? 'off' : 'title'
     if (this.started.value) {
-      if (run && run.status === 'active') mode = run.battle?.from === 'boss' ? 'boss' : 'dungeon'
+      if (run && run.status === 'active') mode = run.battle?.from === 'boss' ? 'boss' : run.dungeon === 'old_mine' ? 'mine' : 'forest'
       else if (st.pending?.type !== 'salvage' && st.lastResult?.outcome !== 'dead') mode = 'village'
     }
     this.audio.music(mode)
@@ -510,6 +524,15 @@ export class Controller {
   private click(): void {
     this.audio.unlock()
     this.audio.play('click')
+  }
+
+  setLevel(channel: Channel, value: number): void {
+    if (!Number.isFinite(value)) return
+    this.levels[channel] = Math.max(0, Math.min(100, Math.round(value)))
+    this.audio.setLevels(this.levels)
+    try {
+      localStorage.setItem(LEVEL_KEY, JSON.stringify(this.levels))
+    } catch { /* Keep the live mix when storage is unavailable. */ }
   }
 
   toggleMute(): void {
@@ -532,6 +555,7 @@ export class Controller {
 
   startNew(): void {
     this.click()
+    this.tab.value = 'home'
     this.game = Game.newGame(freshSeed())
     this.notes.value = []
     this.lastCraft.value = null
@@ -648,6 +672,11 @@ export class Controller {
     this.act((g) => g.buy(kind))
   }
 
+  setItemLock(uid: number, locked: boolean): void {
+    this.click()
+    this.act(g => g.setItemLock(uid, locked))
+  }
+
   sell(uid: number): void {
     this.click()
     this.act((g) => g.sell(uid))
@@ -663,7 +692,8 @@ export class Controller {
     this.act((g) => g.chooseFirstClear(bpId))
   }
 
-  dismissResult(): void {
+  dismissResult(destination: 'home' | 'smith' = 'home'): void {
+    this.tab.value = destination
     this.click()
     void this.arrive('铁匠村', '炉火未熄，出发前先打造装备', 'gold', () => this.act((g) => g.dismissResult()), 1100)
   }
@@ -849,7 +879,7 @@ export class Controller {
       const sc = floorScale(node.floor)
       return {
         name: def?.name ?? id,
-        icon: monsterIcon(def?.art ?? 'slime'),
+        icon: monsterIcon(def?.id ?? 'slime'),
         hp: Math.round((def?.hp ?? 0) * sc.hp),
         atk: Math.round((def?.atk ?? 0) * sc.atk),
         def: def?.def ?? 0,

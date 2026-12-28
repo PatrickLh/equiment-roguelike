@@ -1,0 +1,56 @@
+import { describe, expect, it, vi, afterEach } from 'vitest'
+import { AudioEngine, defaultLevels, readLevels } from '../src/audio/sfx'
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+describe('scene audio', () => {
+  it('recovers malformed settings, preserves zero and bounds each channel', () => {
+    expect(readLevels('{')).toEqual(defaultLevels)
+    expect(readLevels('null')).toEqual(defaultLevels)
+    expect(readLevels('{"music":0,"effects":120,"ambience":-1}')).toEqual({ music: 0, effects: 100, ambience: 0 })
+    expect(readLevels('{"music":"75","effects":26.5}')).toEqual({ ...defaultLevels, effects: 27 })
+  })
+
+  it('keeps one music timer and independent gains through scene and visibility changes', () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('window', globalThis)
+    const gains: { value: number; setTargetAtTime: ReturnType<typeof vi.fn> }[] = []
+    const param = () => ({ value: 0, setTargetAtTime: vi.fn(), setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() })
+    const node = () => ({ connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn(), frequency: param() })
+    vi.stubGlobal('AudioContext', class {
+      currentTime = 0
+      sampleRate = 100
+      state = 'running'
+      createGain() {
+        const gain = param()
+        gains.push(gain)
+        return { ...node(), gain }
+      }
+      createBuffer() { return { getChannelData: () => new Float32Array(100) } }
+      createBufferSource = node
+      createOscillator = node
+      createBiquadFilter = node
+    })
+    const audio = new AudioEngine()
+    audio.setLevels({ music: 20, ambience: 0, effects: 85 })
+    audio.unlock()
+    expect(gains.slice(1, 4).map(g => g.value)).toEqual([0.2, 0.85, 0])
+    audio.setHidden(true)
+    expect(gains[0].setTargetAtTime).toHaveBeenLastCalledWith(0, 0, 0.02)
+    audio.setMuted(true)
+    audio.setHidden(false)
+    expect(gains[0].setTargetAtTime).toHaveBeenLastCalledWith(0, 0, 0.02)
+    audio.setMuted(false)
+    audio.setLevels(defaultLevels)
+    expect(gains[3].setTargetAtTime).toHaveBeenLastCalledWith(0.45, 0, 0.018)
+    for (const mode of ['village','forest','mine','boss','title','off'] as const) {
+      audio.music(mode)
+      audio.music(mode)
+      vi.advanceTimersByTime(10000)
+      expect(vi.getTimerCount()).toBe(mode === 'off' ? 0 : 1)
+    }
+  })
+})

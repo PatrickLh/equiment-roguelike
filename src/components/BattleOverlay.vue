@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { directDamage, enemiesOf, incomingDamage } from '../core/battle'
 import { heroIcon, itemIcon, skillIcon, uiIcon } from '../ui/icons'
 import { useController } from '../ui/use'
 import type { EnemyView, HandView } from '../ui/controller'
@@ -15,17 +16,33 @@ interface Pop {
 }
 const enemyPops = reactive<Record<number, Pop[]>>({})
 const playerPops = ref<Pop[]>([])
-const shakeMap = reactive<Record<number, number>>({})
-const playerShake = ref(0)
+const arena = ref<HTMLElement | null>(null)
 let popId = 0
 
-const player = computed(() => state.value.run?.player ?? null)
+const player = computed(() => state.value.run ? { ...state.value.run.player } : null)
 const maxHp = computed(() => stats.value.stats.maxHp)
 const hpPct = computed(() => (player.value ? `${Math.max(0, Math.min(100, (100 * player.value.hp) / Math.max(1, maxHp.value)))}%` : '0%'))
 const hero = computed(() => heroIcon('down', c.look.value.armor, c.look.value.helmet))
 const lines = computed(() => notes.value.slice(-4))
 const lowHp = computed(() => !!player.value && player.value.hp > 0 && player.value.hp / Math.max(1, maxHp.value) < 0.3)
 const selectingCard = computed(() => battle.value?.hand.find((h) => h.uid === selecting.value) ?? null)
+
+const threat = computed(() => {
+  const run = state.value.run
+  if (!run?.battle) return null
+  return incomingDamage(stats.value, enemiesOf(run), run.player.hp, run.battle.block)
+})
+const forecasts = computed(() => {
+  const run = state.value.run
+  const card = run?.battle?.hand.find(h => h.uid === selecting.value)
+  const out: Record<number, { min: number; max: number }> = {}
+  if (run && card) for (const foe of enemiesOf(run)) {
+    const range = directDamage(stats.value, card, foe)
+    if (range) out[foe.uid] = range
+  }
+  return out
+})
+const exhausted = computed(() => !battle.value?.hand.some(h => h.playable))
 
 // Floating combat text driven by the rules' own events: hits and heals turn
 // into popups on whichever enemy they name, so the numbers can never lie.
@@ -40,8 +57,14 @@ function pop(target: number | 'player', text: string, cls: string): void {
   window.setTimeout(drop, 1000)
 }
 
-function bump(map: Record<number, number>, uid: number): void {
-  map[uid] = (map[uid] ?? 0) + 1
+function impact(selector: string, critical = false): void {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const target = arena.value?.querySelector(selector)
+  const strength = critical ? 8 : 4
+  target?.animate([0, -1, 0.8, -0.5, 0].map((x, i) => ({
+    transform: 'translateX(' + Math.round(x * strength) + 'px)',
+    filter: i === 1 ? 'brightness(2)' : 'brightness(1)',
+  })), { duration: critical ? 300 : 200, easing: 'steps(8)' })
 }
 
 const offEvents = c.onEvents((events: Ev[]) => {
@@ -49,14 +72,16 @@ const offEvents = c.onEvents((events: Ev[]) => {
     if (e.t === 'hit') {
       if (e.player) {
         pop('player', `-${e.amount}`, e.crit ? 'crit' : 'dmg')
-        playerShake.value++
+        impact('.portrait')
       } else {
         const uid = e.uid ?? -1
         if (battle.value?.enemies.some((en) => en.uid === uid)) {
           pop(uid, `-${e.amount}`, e.crit ? 'crit' : 'dmg')
-          bump(shakeMap, uid)
+          impact(`[data-foe="${uid}"] .sprite`, e.crit)
         }
       }
+    } else if (e.t === 'miss') {
+      pop('player', '闪避', 'block')
     } else if (e.t === 'heal') {
       pop('player', `+${e.amount}`, 'heal')
     } else if (e.t === 'block' && e.amount > 0) {
@@ -80,8 +105,6 @@ watch(
 )
 
 function cardIcon(h: HandView): string {
-  if (h.id === 'strike') return uiIcon('crit')
-  if (h.id === 'defend') return uiIcon('shield')
   return skillIcon(h.id)
 }
 
@@ -110,21 +133,23 @@ const fan = computed(() => {
 </script>
 
 <template>
-  <div v-if="battle" class="battle" :class="{ selecting: !!selectingCard }">
+  <div v-if="battle" ref="arena" class="battle" :class="{ selecting: !!selectingCard }">
     <div class="veil" />
 
     <!-- battle stage: the enemies -->
     <div class="stage">
       <div class="round-chip">
         <b>回合 {{ battle.round }}</b>
-        <span>牌库 {{ battle.draw }} · 弃牌 {{ battle.discard }}</span>
+        <strong v-if="threat" :class="threat.max ? 'bad' : 'good'" title="按当前格挡和减伤估算，不计闪避及持续伤害">直伤预估 {{ threat.min }}–{{ threat.max }}</strong>
+        <span v-if="state.run?.steps === 1 && !c.v.stats.crafts && battle.round === 1">出牌耗能 · 格挡减伤</span>
+        <span v-else>牌库 {{ battle.draw }} · 弃牌 {{ battle.discard }}</span>
       </div>
 
-      <div class="foes">
+      <div class="foes" :class="{ crowded: battle.enemies.length > 2 }">
         <div
           v-for="e in battle.enemies"
           :key="e.uid"
-          class="foe"
+          class="foe" :data-foe="e.uid"
           :class="{ boss: e.boss, elite: e.elite, target: !!selectingCard }"
           :title="enemyTitle(e)"
           @click="c.targetEnemy(e.uid)"
@@ -134,7 +159,8 @@ const fan = computed(() => {
             <b>{{ e.intent.label }}</b>
             <em v-if="e.intent.damage">{{ e.intent.damage }}</em>
           </div>
-          <div class="sprite" :class="{ shake: (shakeMap[e.uid] ?? 0) % 2 === 1 }">
+          <strong v-if="forecasts[e.uid]" class="forecast">−{{ forecasts[e.uid].min }}～{{ forecasts[e.uid].max }}</strong>
+          <div class="sprite">
             <img class="px big" :src="e.icon" alt="">
             <div class="pops">
               <span v-for="p in enemyPops[e.uid] ?? []" :key="p.id" class="pop" :class="p.cls">{{ p.text }}</span>
@@ -143,7 +169,9 @@ const fan = computed(() => {
           <div class="foe-name" :class="{ boss: e.boss, elite: e.elite }">
             {{ e.elite && !e.boss ? '精英 · ' : '' }}{{ e.name }}
           </div>
-          <div class="hpbar"><i :style="{ width: `${Math.max(0, (100 * e.hp) / Math.max(1, e.maxHp))}%` }" /></div>
+          <div class="hpbar">
+            <span v-if="forecasts[e.uid]" class="loss" :style="{ left: Math.max(0, e.hp - forecasts[e.uid].max) / e.maxHp * 100 + '%', width: Math.min(e.hp, forecasts[e.uid].max) / e.maxHp * 100 + '%' }" />
+            <i :style="{ width: `${Math.max(0, (100 * e.hp) / Math.max(1, e.maxHp))}%` }" /></div>
           <div class="foe-stats">
             <span class="stat"><img class="px s16" :src="uiIcon('heart')" alt="">{{ e.hp }}/{{ e.maxHp }}</span>
             <span v-if="e.stun > 0" class="badge stun">缠绕 {{ e.stun }}</span>
@@ -155,13 +183,13 @@ const fan = computed(() => {
 
     <div v-if="selectingCard" class="aim-hint">
       <img class="px s24" :src="cardIcon(selectingCard)" alt="">
-      为「{{ selectingCard.name }}」选择目标：点击敌人，再次点击手牌或 Esc 取消
+      {{ selectingCard.name }} · 点选目标，显示非暴击直伤 · 再点牌取消
     </div>
 
     <!-- the player's table -->
     <div class="table">
       <div class="side">
-        <div class="portrait" :class="{ shake: playerShake % 2 === 1, low: lowHp }">
+        <div class="portrait" :class="{ low: lowHp }">
           <img class="px big" :src="hero" alt="">
           <div class="pops">
             <span v-for="p in playerPops" :key="p.id" class="pop" :class="p.cls">{{ p.text }}</span>
@@ -187,7 +215,7 @@ const fan = computed(() => {
       <div class="hand">
         <button
           v-for="(h, i) in battle.hand"
-          :key="h.uid"
+          :key="h.uid" :data-card="h.uid"
           class="card"
           :class="{ dim: !h.playable || busy, picked: selecting === h.uid, skill: h.kind === 'skill' }"
           :style="{ transform: `rotate(${fan(i).rotate}) translateY(${fan(i).dy})`, zIndex: fan(i).z }"
@@ -207,9 +235,9 @@ const fan = computed(() => {
           <b>{{ battle.potions }}</b>
           <span class="label">药水 (P)</span>
         </button>
-        <button class="btn primary end" :class="{ busy }" @click="c.endBattleTurn()">
+        <button class="btn primary end" :class="{ busy, exhausted }" @click="c.endBattleTurn()">
           结束回合
-          <span class="label">空格 / E</span>
+          <span class="label">{{ exhausted ? '无可用牌' : '空格 / E' }}</span>
         </button>
       </div>
     </div>
@@ -236,7 +264,7 @@ const fan = computed(() => {
   inset: 0;
   /* The frozen world below must not answer clicks while the battle is on. */
   pointer-events: auto;
-  background: linear-gradient(180deg, rgba(8, 6, 14, 0.9), rgba(10, 8, 18, 0.78) 45%, rgba(8, 6, 14, 0.94));
+  background: linear-gradient(180deg, rgba(8, 6, 14, 0.65), rgba(10, 8, 18, 0.25) 42%, rgba(8, 6, 14, 0.85));
   animation: fade-in 0.28s ease-out;
 }
 .battle > *:not(.veil) {
@@ -278,6 +306,7 @@ const fan = computed(() => {
   padding: 1.5rem 1rem 0.5rem;
 }
 .foe {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -338,9 +367,6 @@ const fan = computed(() => {
 .foe.boss .px.big {
   width: clamp(6.4rem, 18vw, 9.5rem);
   height: clamp(6.4rem, 18vw, 9.5rem);
-}
-.sprite.shake {
-  animation: foe-shake 0.3s linear;
 }
 .pops {
   position: absolute;
@@ -460,9 +486,6 @@ const fan = computed(() => {
   height: 4.8rem;
   image-rendering: pixelated;
   filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.55));
-}
-.portrait.shake {
-  animation: foe-shake 0.3s linear;
 }
 .portrait.low .px.big {
   filter: drop-shadow(0 0 14px rgba(229, 72, 77, 0.8));
@@ -694,21 +717,6 @@ const fan = computed(() => {
     transform: translateY(-0.35rem) scale(1.02);
   }
 }
-@keyframes foe-shake {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  25% {
-    transform: translateX(-6px);
-  }
-  50% {
-    transform: translateX(5px);
-  }
-  75% {
-    transform: translateX(-3px);
-  }
-}
 @keyframes float-up {
   from {
     opacity: 1;
@@ -872,5 +880,54 @@ const fan = computed(() => {
   .pop.crit {
     font-size: 17px;
   }
+}
+.round-chip { white-space: nowrap; border-radius: 0; }
+.hpbar { position: relative; border-radius: 0; }
+.loss { position: absolute; inset-block: 0; background: repeating-linear-gradient(120deg,#ffcc6f 0 3px,#632c24 3px 6px); }
+.forecast { position: absolute; top: 32%; z-index: 2; color: #ffdc86; background: #1a0e18ee; padding: 2px 5px; pointer-events: none; }
+.end.exhausted { outline: 2px solid var(--gold-hi); outline-offset: 2px; }
+@media (max-width: 640px), (max-height: 560px) {
+  .stage { padding-top: calc(2.8rem + 25px); }
+  .round-chip { top: 2.8rem; }
+}
+@media (min-width: 641px) and (max-height: 560px) {
+  .table { display: grid; grid-template-columns: 124px minmax(0, 1fr) 98px; align-items: center; }
+  .hand { min-width: 0; min-height: 0; padding-block: 6px; overflow-x: auto; justify-content: flex-start; }
+  .card { height: 132px; width: 108px; flex: none; transform: none !important; }
+  .card .art { height: 26px; width: 26px; }
+  .side, .actions { min-width: 0; flex-direction: column; }
+  .actions .btn { min-height: 40px; }
+  .foes { padding-top: 3px; }
+  .foe .px.big { width: 50px; height: 50px; }
+  .foe { gap: 2px; }
+  .aim-hint { padding-block: 1px; }
+  .battle-log { display: none; }
+}
+@media (max-width: 640px) {
+  .crowded { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: 6px; }
+  .crowded .foe { justify-self: center; gap: 1px; max-width: 100%; }
+  .crowded .foe .px.big { width: clamp(34px, 6dvh, 54px); height: clamp(34px, 6dvh, 54px); }
+  .crowded .foe.boss .px.big { width: 7dvh; height: 7dvh; }
+  .crowded .foe-stats { font-size: 11px; }
+  .crowded .intent { padding: 1px 5px; }
+}
+@media (max-width: 640px) and (max-height: 740px) {
+  .battle:has(.crowded) .card { height: 128px; }
+  .battle:has(.crowded) .art { height: 24px; width: 24px; }
+}
+@media (min-width: 641px) {
+  .crowded { gap: 1.5vw; width: 100%; }
+  .crowded .foe { width: min(21vw, 13rem); }
+}
+.foe-name, .foe-stats { text-shadow: 0 2px 2px #090719, 0 0 4px #090719; }
+.sprite::before {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 10%;
+  width: 80%;
+  height: 10%;
+  background: #090a1a99;
+  clip-path: polygon(15% 0,85% 0,100% 40%,100% 70%,85% 100%,15% 100%,0 70%,0 40%);
 }
 </style>

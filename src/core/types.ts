@@ -157,6 +157,7 @@ export type SocketContent =
   | { kind: 'skill'; skill: SkillInst }
 
 export interface Item {
+  locked?: boolean
   uid: number
   bp: string
   slot: SlotType
@@ -304,6 +305,7 @@ export interface LootEntry {
 export type RunStatus = 'active' | 'dead' | 'escaped' | 'cleared'
 
 export interface RunState {
+  apprenticePelts?: number
   dungeon: string
   rng: number
   route: RouteMap
@@ -339,6 +341,7 @@ export interface VillageState {
   cleared: string[]
   bossKilled: string[]
   crafted: string[]
+  apprenticeReward?: boolean
   stats: { crafts: number; runs: number; deaths: number; clears: number }
 }
 
@@ -359,6 +362,7 @@ export type Pending =
   | { type: 'firstClear'; choices: string[] }
 
 export interface RunResult {
+  apprenticePelts?: number
   dungeon: string
   outcome: Exclude<RunStatus, 'active'>
   steps: number
@@ -403,7 +407,7 @@ export type Ev =
   | { t: 'craft'; item: Item }
   | { t: 'smithLevel'; level: number }
   | { t: 'learn'; blueprint: string }
-  | { t: 'card'; id: string; target?: number; cost: number }
+  | { t: 'card'; uid: number; id: string; target?: number; cost: number }
   | { t: 'block'; amount: number }
   | { t: 'battleStart'; boss: boolean; enemies: number[] }
   | { t: 'battleEnd'; won: boolean }

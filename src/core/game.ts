@@ -158,6 +158,11 @@ export class Game {
     return V.buyItem(this.ctx, kind)
   }
 
+  setItemLock(uid: number, locked: boolean): boolean {
+    this.begin()
+    return V.setItemLock(this.ctx, uid, locked)
+  }
+
   sell(uid: number): number {
     this.begin()
     return V.sellItem(this.ctx, uid)

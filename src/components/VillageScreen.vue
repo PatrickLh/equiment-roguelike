@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue'
-import { CONSUMABLES, SKILLS } from '../core/data'
+import { BLUEPRINTS, CONSUMABLES, SKILLS } from '../core/data'
 import { smithXpToNext } from '../core/formulas'
 import { itemSkills, traitOf } from '../core/items'
 import { SLOT_NAMES, SLOT_TYPES } from '../core/types'
 import type { SlotType } from '../core/types'
-import { salvageCapOf } from '../core/village'
+import { canAfford, salvageCapOf } from '../core/village'
 import { blueprintIcon, heroIcon, itemIcon, skillIcon, slotIcon, tileIcon, uiIcon } from '../ui/icons'
 import { statIcon } from '../ui/format'
 import { useController, view } from '../ui/use'
@@ -30,6 +30,7 @@ const TABS: { id: string; name: string; icon: string }[] = [
 const PANELS: Record<string, Component> = { smith: SmithyTab, gear: GearTab, store: StoreTab, shop: ShopTab, depart: DepartTab }
 const panel = computed(() => PANELS[tab.value] ?? SmithyTab)
 
+const readyCount = computed(() => c.v.blueprints.filter(id => canAfford(c.v.bag, BLUEPRINTS[id].cost)).length)
 const hero = computed(() => heroIcon('down', c.look.value.armor, c.look.value.helmet))
 const smith = computed(() => c.v.smithing)
 const xpPct = computed(() => `${Math.min(100, (100 * smith.value.xp) / smithXpToNext(smith.value.level))}%`)
@@ -81,14 +82,28 @@ function openSlot(slot: SlotType): void {
 <template>
   <div class="village">
     <header class="topbar">
-      <div class="brand"><img class="px s24" :src="uiIcon('anvil')" alt="">铁匠村</div>
+      <button class="brand" title="返回村庄广场" @click="tab = 'home'"><img class="px s24" :src="uiIcon('anvil')" alt="">铁匠村</button>
       <span class="chip purse"><img class="px" :src="itemIcon('gold')" alt="">{{ c.v.gold }}</span>
       <span class="spacer" />
       <UtilBar />
       <button class="btn sm" @click="c.toTitle()">回到标题</button>
     </header>
 
-    <div class="body">
+    <section v-if="tab === 'home'" class="square" aria-label="铁匠村广场">
+      <div class="welcome">
+        <h1>铁匠村</h1>
+        <p v-if="!c.v.stats.runs && !readyCount">先去迷雾森林，赢下首战领取皮帽材料。</p>
+        <p v-else-if="c.v.apprenticeReward && !c.v.stats.crafts">狼皮已入库，去铁匠铺打造并穿上皮帽。</p>
+        <p v-else>{{ readyCount ? '材料齐了，有 ' + readyCount + ' 张图纸可以打造' : '远征收集材料，回村锻造装备' }}</p>
+      </div>
+      <img class="px traveler" :src="hero" alt="">
+      <nav class="places">
+        <button v-for="t in TABS" :key="t.id" class="btn place" :class="[t.id, { primary: t.id === (readyCount ? 'smith' : 'depart') }]" @click="tab = t.id">
+          <img class="px s24" :src="t.icon" alt="">{{ t.name }}
+        </button>
+      </nav>
+    </section>
+    <div v-else class="body">
       <aside class="hero panel">
         <div class="portrait">
           <Backdrop kind="forge" />
@@ -130,8 +145,9 @@ function openSlot(slot: SlotType): void {
 
       <section class="main">
         <nav class="tabs">
-          <button v-for="t in TABS" :key="t.id" class="tab" :class="{ active: tab === t.id }" @click="tab = t.id">
+          <button v-for="t in TABS" :key="t.id" class="tab" :aria-pressed="tab === t.id" :class="{ active: tab === t.id }" @click="tab = t.id">
             <img class="px" :src="t.icon" alt="">{{ t.name }}
+            <small v-if="t.id === 'smith' && readyCount" class="count" :title="readyCount + ' 张图纸可打造'">{{ readyCount }}</small>
           </button>
         </nav>
         <div class="content"><component :is="panel" /></div>
@@ -191,7 +207,7 @@ function openSlot(slot: SlotType): void {
   height: 8rem;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 0;
   background: #15121f;
 }
 .face {
@@ -233,7 +249,7 @@ function openSlot(slot: SlotType): void {
   gap: 0.05rem;
   min-width: 0;
   padding: 0.1rem;
-  border-radius: 8px;
+  border-radius: 0;
 }
 .slot:hover {
   background: rgba(255, 255, 255, 0.06);
@@ -403,8 +419,10 @@ function openSlot(slot: SlotType): void {
     display: none;
   }
   .tab {
-    height: 2.6rem;
-    font-size: 0.8rem;
+    height: 44px;
+    flex-direction: column;
+    gap: 1px;
+    font-size: 11px;
   }
   .tab .px {
     width: 1.4rem;
@@ -426,5 +444,50 @@ function openSlot(slot: SlotType): void {
     width: 1.9rem;
     height: 1.9rem;
   }
+}
+.tab { position: relative; }
+.tab.active { box-shadow: inset 0 -3px var(--gold), inset 0 2px #ffe09a26; }
+.count {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  padding: 0 4px;
+  background: var(--good);
+  color: var(--bg);
+  font-size: 11px;
+}
+.hero { overflow-y: auto; }
+.hero > * { flex-shrink: 0; }
+.main, .content { min-width: 0; }
+@media (max-width: 620px) {
+  .body { grid-template-rows: auto minmax(0, 1fr); }
+  .hero { max-height: 24dvh; }
+  .portrait { display: none; }
+  .topbar { gap: 4px; height: auto; }
+  .brand { font-size: 1rem; }
+}
+.square { position: relative; }
+.welcome { position: absolute; left: 6%; top: 8%; text-shadow: 2px 2px #100d16; }
+.welcome h1 { color: var(--gold-hi); font-size: clamp(24px, 4vw, 54px); letter-spacing: .15em; }
+.welcome p { margin-top: 6px; color: var(--text); }
+.traveler { position: absolute; height: 14%; bottom: 8%; left: 48%; }
+.place { position: absolute; min-height: 44px; transform: translateX(-50%); }
+.place.btn:active:not(:disabled) { transform: translate(-50%, 2px); }
+.shop { left: 34%; bottom: 42%; }
+.store { left: 50%; bottom: 49%; }
+.smith { left: 66%; bottom: 40%; }
+.gear { left: 19%; bottom: 9%; }
+.place.depart { left: 81%; bottom: 9%; }
+@media (max-width: 680px) {
+  .welcome { top: 5%; }
+  .places { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .place { position: static; transform: none; }
+  .place.btn:active:not(:disabled) { transform: translateY(2px); }
+  .place.depart { grid-column: 1 / -1; }
+  .traveler { bottom: 160px; height: 10%; }
+}
+@media (pointer: coarse) {
+  .brand { min-height: 40px; }
+  .topbar { min-height: 40px; }
 }
 </style>

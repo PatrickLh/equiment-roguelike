@@ -45,12 +45,12 @@
     "cost": { "mithril_ore": 4, "bat_wing": 2 }, "dungeon": "old_mine", "art": "staff_mystic"
   },
   {
-    "id": "mithril_sword", "name": "秘银剑", "slot": "weapon", "tier": 2, "base": { "atk": 14 }, "skills": ["armor_pierce"],
-    "trait": { "id": "pierce_cd", "name": "连贯", "desc": "破甲突刺的冷却缩短 1 回合。" },
+    "id": "mithril_sword", "name": "秘银剑", "slot": "weapon", "tier": 2, "base": { "atk": 11 }, "skills": ["armor_pierce"],
+    "trait": { "id": "pierce_cd", "name": "连贯", "desc": "破甲突刺不消耗能量。" },
     "cost": { "mithril_ore": 6, "bone_shard": 3 }, "dungeon": "old_mine", "art": "sword_mithril"
   },
   {
-    "id": "chainmail", "name": "锁子甲", "slot": "armor", "tier": 2, "base": { "def": 6, "hp": 22 }, "skills": [],
+    "id": "chainmail", "name": "锁子甲", "slot": "armor", "tier": 2, "base": { "def": 4, "hp": 16 }, "skills": [],
     "trait": { "id": "last_stand", "name": "坚守", "desc": "生命低于 30% 时，受到的伤害减半。" },
     "cost": { "mithril_ore": 5, "salamander_scale": 2 }, "dungeon": "old_mine", "art": "armor_chain"
   },

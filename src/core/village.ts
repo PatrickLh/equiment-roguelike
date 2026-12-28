@@ -119,10 +119,20 @@ export function dismantleChoices(item: Item): DismantleChoice[] {
 }
 
 // Dismantling keeps exactly one rolled trait; socketed parts go back to the parts bin first.
+export function setItemLock(c: Ctx, uid: number, locked: boolean): boolean {
+  const found = locateItem(c.st.village, uid)
+  if (!found) return false
+  // Replace the item so shallow state subscribers see the lock change.
+  const updated = { ...found.item, locked }
+  if (found.equipped) c.st.village.equip[found.equipped] = updated
+  else c.st.village.warehouse[c.st.village.warehouse.indexOf(found.item)] = updated
+  return true
+}
+
 export function dismantleItem(c: Ctx, uid: number, choice: DismantleChoice): Item | null {
   const v = c.st.village
   const found = locateItem(v, uid)
-  if (!found) return null
+  if (!found || found.item.locked) return null
   const { item, equipped } = found
   if (equipped) delete v.equip[equipped]
   else v.warehouse = v.warehouse.filter((i) => i.uid !== uid)
@@ -136,14 +146,36 @@ export function dismantleItem(c: Ctx, uid: number, choice: DismantleChoice): Ite
   return item
 }
 
+function withSocket(item: Item, index: number, content: SocketContent | null): Item {
+  const updated = { ...item, sockets: [...item.sockets] }
+  updated.sockets[index] = content
+  refreshRarity(updated)
+  return updated
+}
+
+// Preview only worn equipment, without consuming a component or changing the deck.
+export function previewSocket(st: GameState, slot: SlotType, index: number, comp: SocketContent) {
+  const worn = st.village.equip[slot]
+  if (!worn || worn.sockets[index] !== null) return null
+  const item = withSocket(worn, index, comp)
+  const village = { ...st.village, equip: { ...st.village.equip, [slot]: item } }
+  syncEnabled({ ...st, village }, true)
+  return { item, stats: computeStats(village, 1).stats, enabled: village.enabled }
+}
+
+function updateSocket(v: VillageState, item: Item, index: number, content: SocketContent | null): void {
+  const updated = withSocket(item, index, content)
+  if (v.equip[item.slot] === item) v.equip[item.slot] = updated
+  else v.warehouse[v.warehouse.indexOf(item)] = updated
+}
+
 export function socketItem(c: Ctx, itemUid: number, socketIndex: number, compUid: number): boolean {
   const v = c.st.village
   const found = locateItem(v, itemUid)
   const ci = v.components.findIndex((s) => contentUid(s) === compUid)
   if (!found || ci < 0 || found.item.sockets[socketIndex] !== null) return false
   const [comp]: SocketContent[] = v.components.splice(ci, 1)
-  found.item.sockets[socketIndex] = comp
-  refreshRarity(found.item)
+  updateSocket(v, found.item, socketIndex, comp)
   syncEnabled(c.st, true)
   return true
 }
@@ -154,9 +186,8 @@ export function unsocketItem(c: Ctx, itemUid: number, socketIndex: number): bool
   if (!found) return false
   const comp = found.item.sockets[socketIndex]
   if (!comp) return false
-  found.item.sockets[socketIndex] = null
+  updateSocket(v, found.item, socketIndex, null)
   v.components.push(comp)
-  refreshRarity(found.item)
   syncEnabled(c.st, true)
   return true
 }
@@ -202,7 +233,7 @@ export function buyItem(c: Ctx, kind: 'potion' | 'scroll'): boolean {
 export function sellItem(c: Ctx, uid: number): number {
   const v = c.st.village
   const i = v.warehouse.findIndex((it) => it.uid === uid)
-  if (i < 0) return 0
+  if (i < 0 || v.warehouse[i].locked) return 0
   const [item] = v.warehouse.splice(i, 1)
   const price = sellPrice(item)
   v.gold += price

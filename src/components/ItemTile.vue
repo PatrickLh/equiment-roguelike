@@ -23,6 +23,7 @@ const label = computed(() => `${blueprintName(props.item.bp)} · ${rarityName(pr
     @click="!plain && emit('pick', item)"
   >
     <img class="px" :src="icon" alt="">
+    <span v-if="item.locked" class="lock">锁</span>
     <i v-if="item.skill" class="born" />
     <span v-if="pips.length" class="pips"><i v-for="(p, i) in pips" :key="i" :class="p" /></span>
     <span v-if="equipped" class="worn">装备中</span>
@@ -30,6 +31,7 @@ const label = computed(() => `${blueprintName(props.item.bp)} · ${rarityName(pr
 </template>
 
 <style scoped>
+.lock { position: absolute; top: 0; left: 0; background: #24182b; color: var(--gold-hi); font-size: 11px; padding: 0 2px; }
 .born {
   position: absolute;
   top: 2px;

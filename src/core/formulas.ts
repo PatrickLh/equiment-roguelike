@@ -28,6 +28,13 @@ export function floorScale(floor: number): { hp: number; atk: number } {
 }
 
 // Damage before elemental traits and passives. Never below 1.
+export function damageBounds(atk: number, def: number, mult: number) {
+  return {
+    min: Math.max(1, Math.round(atk * 0.85 * mult - def * 1.15)),
+    max: Math.max(1, Math.round(atk * 1.15 * mult - def * 0.85)),
+  }
+}
+
 export function damageRoll(rng: Rng, atk: number, def: number, mult = 1, ignoreDef = false): number {
   const raw = atk * rng.range(0.85, 1.15) * mult
   const mitigation = ignoreDef ? 0 : def * rng.range(0.85, 1.15)

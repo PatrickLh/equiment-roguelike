@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Game } from '../src/core/game'
+import { computeStats } from '../src/core/items'
+import { cardView, directDamage, incomingDamage } from '../src/core/battle'
 import { skillMult } from '../src/core/formulas'
 import { MAX_ENERGY, HAND_SIZE, BASIC_COPIES, SKILL_COPIES } from '../src/core/battle'
 import { reachableNodes } from '../src/core/route'
@@ -31,7 +33,14 @@ function combat(g: Game, ids: string[], over: Partial<Monster> = {}): Monster[] 
 
 function firstCard(g: Game, id: string) {
   const hand = g.st.run!.battle!.hand
-  return hand.find((h) => h.id === id) ?? hand[0]
+  const found = hand.find(h => h.id === id)
+  if (found) return found
+  // Exercise the requested card independently of route generation's RNG consumption.
+  const draw = g.st.run!.battle!.draw
+  const index = draw.findIndex(h => h.id === id)
+  if (index < 0) throw new Error('Card absent from deck: ' + id)
+  ;[hand[0], draw[index]] = [draw[index], hand[0]]
+  return hand[0]
 }
 
 describe('the deck', () => {
@@ -84,7 +93,12 @@ describe('playing cards', () => {
     const b = g.st.run!.battle!
     m.intent = { kind: 'attack', mult: 1 }
     const hp = g.st.run!.player.hp
-    g.playCard(firstCard(g, 'defend').uid)
+    const defend = firstCard(g, 'defend')
+    g.takeEvents()
+    g.playCard(defend.uid)
+    const events = g.takeEvents()
+    expect(events.filter(e => e.t === 'card')).toEqual([{ t: 'card', uid: defend.uid, id: 'defend', cost: 1 }])
+    expect(events[0].t).toBe('card')
     expect(b.block).toBeGreaterThan(0)
     g.endBattleTurn()
     // The weak attack was fully absorbed and the block is spent.
@@ -97,8 +111,7 @@ describe('playing cards', () => {
     g.st.village.equip.weapon = weapon('wooden_staff', { skill: { uid: 9002, id: 'fireball', level: 3 } })
     syncEnabled(g.st, true)
     const [m] = combat(g, ['slime'], { hp: 500, maxHp: 500, def: 0 })
-    const b = g.st.run!.battle!
-    const fireball = b.hand.find((h) => h.id === 'fireball')!
+    const fireball = firstCard(g, 'fireball')
     const before = m.hp
     g.playCard(fireball.uid)
     // damageRoll varies ±15%, but a level 3 fireball is far above a strike.
@@ -111,8 +124,7 @@ describe('playing cards', () => {
     g.st.village.equip.weapon = weapon('magma_greatsword', { skill: { uid: 9003, id: 'magma_slash', level: 1 } })
     syncEnabled(g.st, true)
     const [m] = combat(g, ['slime'], { hp: 500, maxHp: 500 })
-    const b = g.st.run!.battle!
-    const magma = b.hand.find((h) => h.id === 'magma_slash')!
+    const magma = firstCard(g, 'magma_slash')
     g.playCard(magma.uid)
     expect(m.burn).toBe(3)
     // The burn ticks at the start of the enemy phase.
@@ -222,5 +234,38 @@ describe('battles start and end', () => {
     expect(g.st.village.potions).toBe(0)
     expect(b.round).toBe(round)
     expect(b.energy).toBe(energy)
+  })
+})
+
+describe('battle forecasts', () => {
+  it('does not require an enemy for a defensive card', () => {
+    const view = computeStats(Game.newGame(2).st.village, 1)
+    expect(cardView({ uid: 1, id: 'defend', level: 1 }, view).targeted).toBe(false)
+  })
+
+  it('bounds direct strikes without advancing the seeded game', () => {
+    for (let seed = 1; seed <= 24; seed++) {
+      const g = enter(seed)
+      const [foe] = combat(g, ['slime'], { hp: 100, maxHp: 100 })
+      const card = firstCard(g, 'strike')
+      const before = g.serialize()
+      const range = directDamage(computeStats(g.st.village, 1), card, foe)!
+      expect(g.serialize()).toBe(before)
+      g.playCard(card.uid, foe.uid)
+      expect(100 - foe.hp).toBeGreaterThanOrEqual(range.min)
+      expect(100 - foe.hp).toBeLessThanOrEqual(range.max)
+    }
+  })
+
+  it('subtracts shared block once and skips stunned and burning casualties', () => {
+    const g = enter(3)
+    const foes = combat(g, ['slime', 'wolf', 'wolf'], { atk: 10, intent: { kind: 'attack' } })
+    const view = computeStats(g.st.village, 1)
+    view.stats.def = 0
+    foes[2].stun = 1
+    expect(incomingDamage(view, foes, 30, 4)).toEqual({ min: 14, max: 20 })
+    Object.assign(foes[1], { burn: 1, hp: 3 })
+    expect(incomingDamage(view, foes, 30, 4)).toEqual({ min: 5, max: 8 })
+    expect(incomingDamage(view, foes, 30, 30)).toEqual({ min: 0, max: 0 })
   })
 })

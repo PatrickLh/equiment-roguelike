@@ -19,10 +19,13 @@ const isKept = (e: LootEntry): boolean => kept.value.some((k) => sameLoot(k, e))
 
 // The most valuable entries fill the cap to start with; every entry is still optional.
 const kept = ref<LootEntry[]>(entries.value.slice(0, cap.value))
-const lostCount = computed(() => entries.value.filter((e) => !isKept(e)).length)
+const lost = computed(() => entries.value.filter(e => !isKept(e)))
+const full = computed(() => kept.value.length >= cap.value)
+const reviewing = ref(false)
 const lootKey = (e: LootEntry): string => `${e.kind}:${e.id ?? ''}:${e.qty}`
 
 function toggle(e: LootEntry): void {
+  reviewing.value = false
   if (isKept(e)) kept.value = kept.value.filter((k) => !sameLoot(k, e))
   else if (kept.value.length < cap.value) kept.value = [...kept.value, e]
 }
@@ -43,7 +46,7 @@ function toggle(e: LootEntry): void {
       </header>
 
       <p class="lead">
-        打造过的装备都还在，不用担心里。这次拾取的战利品最多抢救 <b class="gold">{{ cap }}</b> 格（每种占 1 格），其余会永远留在这里。
+        永久装备已保留。可抢救 <b class="gold">{{ cap }}</b> 格，每项占一格。<span v-if="full && lost.length">格子已满，先点已选物品腾出位置。</span><span v-else>点选要带回的物品。</span>
       </p>
 
       <div class="loot">
@@ -53,6 +56,7 @@ function toggle(e: LootEntry): void {
           class="entry"
           :class="{ kept: isKept(e) }"
           :aria-pressed="isKept(e)"
+          :disabled="full && !isKept(e)"
           @click="toggle(e)"
         >
           <span class="tile plain"><img class="px" :src="lootIcon(e)" alt=""></span>
@@ -63,10 +67,15 @@ function toggle(e: LootEntry): void {
       </div>
 
       <footer>
-        <span>
-          已选 <b class="gold">{{ kept.length }}</b> / {{ cap }}<template v-if="lostCount">，将丢失 {{ lostCount }} 种</template>
-        </span>
-        <button class="btn primary lg" @click="c.salvage(kept)">确认，带着选中的回村</button>
+        <div aria-live="polite">
+          <b class="gold">已选 {{ kept.length }} / {{ cap }}</b>
+          <span v-if="lost.length" class="bad"> · 将失去 {{ lost.length }} 项</span>
+          <p v-if="reviewing" class="small">放弃{{ lost.map(e => lootName(e) + ' ×' + e.qty).join('、') }}</p>
+        </div>
+        <button v-if="reviewing" class="btn" @click="reviewing = false">重新选择</button>
+        <button class="btn primary lg" :disabled="c.busy.value" @click="lost.length && !reviewing ? reviewing = true : c.salvage(kept)">
+          {{ reviewing ? '确认放弃并结算' : lost.length ? '核对损失' : '全部带回' }}
+        </button>
       </footer>
     </div>
   </div>
@@ -197,5 +206,14 @@ footer {
   gap: 0.6rem;
   padding-top: 0.6rem;
   border-top: 1px solid var(--line);
+}
+footer { flex-wrap: wrap; }
+footer div { flex: 1 1 10rem; }
+footer p { max-height: 5rem; overflow: auto; }
+.entry:disabled { cursor: default; opacity: .74; }
+.box { max-height: calc(100dvh - 2rem); }
+@media (max-height: 480px) {
+  .box { grid-template-rows: auto auto minmax(7rem, 1fr) auto; }
+  .mark { display: none; }
 }
 </style>

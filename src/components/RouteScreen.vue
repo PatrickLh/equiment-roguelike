@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { DUNGEONS, MONSTERS } from '../core/data'
+import { lootEntries } from '../core/run'
+import { salvageCapOf } from '../core/village'
+import { lootIcon, lootName, sortByValue } from '../ui/format'
 import { xpToNext } from '../core/formulas'
 import { heroIcon, itemIcon, monsterIcon, uiIcon } from '../ui/icons'
 import { useController } from '../ui/use'
 import type { NodeView } from '../ui/controller'
+import Backdrop from './Backdrop.vue'
 import BattleOverlay from './BattleOverlay.vue'
 import UtilBar from './UtilBar.vue'
 
@@ -18,8 +22,8 @@ let hurtTimer = 0
 
 // ---------- derived ----------
 
-const run = computed(() => state.value.run)
-const player = computed(() => run.value?.player)
+const run = computed(() => state.value.run ? { ...state.value.run } : null)
+const player = computed(() => run.value ? { ...run.value.player } : null)
 const maxHp = computed(() => stats.value.stats.maxHp)
 const percent = (part: number, whole: number): string => `${Math.max(0, Math.min(100, (100 * part) / Math.max(1, whole)))}%`
 const hpPct = computed(() => (player.value ? percent(player.value.hp, maxHp.value) : '0%'))
@@ -30,6 +34,8 @@ const lines = computed(() => notes.value.slice(-6))
 const inBattle = computed(() => !!battle.value)
 const potions = computed(() => c.v.potions)
 const scrolls = computed(() => c.v.scrolls)
+const pouch = ref<HTMLDialogElement | null>(null)
+const loot = computed(() => run.value ? sortByValue(lootEntries(run.value.loot)) : [])
 const lootGold = computed(() => run.value?.loot.gold ?? 0)
 const picking = computed(() => c.picking.value)
 const hero = computed(() => heroIcon('down', c.look.value.armor, c.look.value.helmet))
@@ -38,7 +44,10 @@ const hero = computed(() => heroIcon('down', c.look.value.armor, c.look.value.he
 // single source of truth for what a node holds.
 const info = computed(() => (picking.value !== null ? c.nodeInfo(picking.value) : null))
 // Where the hero stands on the map, so the sprite can ride the current node.
+const traveling = ref<{ x: number; y: number } | null>(null)
+let travelFrame = 0
 const heroAt = computed(() => {
+  if (traveling.value) return traveling.value
   const r = route.value
   if (!r || r.current < 0) return null
   return r.nodes.find((n) => n.id === r.current) ?? null
@@ -160,15 +169,41 @@ function cycle(dir: number): void {
   })
 }
 
+function travel(id: number): void {
+  const dest = route.value?.nodes.find(n => n.id === id && n.reachable)
+  if (!dest || busy.value || traveling.value) return
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return c.go(id)
+  const from = heroAt.value ?? { x: 50, y: mapHeight.value - 18 }
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  path.setAttribute('d', edgePath({ x1: from.x, y1: from.y, x2: dest.x, y2: dest.y }))
+  const length = path.getTotalLength()
+  const start = performance.now()
+  c.pick(null)
+  traveling.value = from
+  const advance = (now: number) => {
+    const t = Math.max(0, Math.min(1, (now - start) / 360))
+    const point = path.getPointAtLength(length * t)
+    traveling.value = { x: point.x, y: point.y - Math.abs(Math.sin(t * Math.PI * 3)) * 1.4 }
+    if (t < 1) travelFrame = requestAnimationFrame(advance)
+    else {
+      traveling.value = null
+      c.go(id)
+    }
+  }
+  travelFrame = requestAnimationFrame(advance)
+}
+
+onBeforeUnmount(() => cancelAnimationFrame(travelFrame))
+
 function primary(): void {
   if (askScroll.value) return c.confirmScroll()
   if (battle.value) return c.endBattleTurn()
-  if (picking.value !== null) c.go(picking.value)
+  if (picking.value !== null) travel(picking.value)
   else cycle(1)
 }
 
 function onKey(e: KeyboardEvent): void {
-  if (e.ctrlKey || e.metaKey || e.altKey || c.help.value) return
+  if (pouch.value?.open || traveling.value || e.ctrlKey || e.metaKey || e.altKey || c.help.value) return
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
   if (k === 'Escape') {
     e.preventDefault()
@@ -209,7 +244,9 @@ function onKey(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <div class="screen" :class="{ battling: inBattle }">
+  <div class="screen" :inert="!!traveling" :class="{ battling: inBattle }">
+    <Backdrop :key="run?.dungeon" :kind="run?.dungeon === 'old_mine' ? 'mine' : 'forest'" />
+    <div v-if="!inBattle" class="map-shade" />
     <!-- The scrolling route strip: one node per layer, the boss on top. -->
     <div ref="hostEl" class="host">
       <div class="strip">
@@ -220,7 +257,7 @@ function onKey(e: KeyboardEvent): void {
           :style="{ aspectRatio: mapAspect }"
           aria-label="路线图"
         >
-          <g v-for="e in route.edges" :key="`${e.from}-${e.to}`" class="edge" :class="{ active: e.active, walked: e.walked }">
+          <g v-for="e in route.edges" :key="`${e.from}-${e.to}`" class="edge" :class="{ active: e.active, walked: e.walked, chosen: e.active && e.to === picking }">
             <path :d="edgePath(e)" />
           </g>
 
@@ -283,7 +320,7 @@ function onKey(e: KeyboardEvent): void {
         </div>
 
         <div v-if="boss" class="boss">
-          <span class="token"><img class="px" :src="monsterIcon(boss.art)" alt=""></span>
+          <span class="token"><img class="px" :src="monsterIcon(boss.id)" alt=""></span>
           <div class="boss-text">
             <b>{{ boss.name }}</b>
             <div class="bar hp"><i :style="{ width: percent(boss.hp, boss.maxHp) }" /></div>
@@ -292,7 +329,9 @@ function onKey(e: KeyboardEvent): void {
 
         <span class="spacer" />
         <div class="corner">
-          <span class="chip"><img class="px" :src="itemIcon('gold')" alt="">{{ lootGold }}</span>
+          <button class="chip bag-key" aria-label="查看本次战利品" @click="pouch?.showModal()">
+            <img class="px" :src="itemIcon('gold')" alt="">{{ lootGold }}<span class="bag-caption"> · 战利品</span>
+          </button>
           <UtilBar />
           <button class="btn sm" @click="c.toTitle()">标题</button>
         </div>
@@ -311,7 +350,10 @@ function onKey(e: KeyboardEvent): void {
               <button class="btn sm" @click="c.cancelScroll()">取消</button>
             </div>
             <div v-else-if="run && !run.battle && !run.event && route && route.reachCount" class="hintbar">
-              <span class="pulse">↑</span> 选择一个发亮的节点继续前进
+              <span class="pulse">↑</span>
+              <span v-if="run.apprenticePelts && run.steps === 1 && scrolls">狼皮已入库 · 可用回程券回村打造</span>
+              <span v-else-if="!run.steps && !c.v.stats.crafts">点亮起的节点，再选「前往」</span>
+              <span v-else>选择一个发亮的节点继续前进</span>
             </div>
           </div>
 
@@ -334,6 +376,17 @@ function onKey(e: KeyboardEvent): void {
     </div>
 
     <!-- The card battle covers the frozen route; the world resumes when it ends. -->
+    <dialog ref="pouch" class="panel loot-sheet" aria-label="本次战利品" @click.self="pouch?.close()">
+      <section>
+        <h2 class="section-title">远征行囊 · {{ loot.length }} 项</h2>
+        <p class="muted">通关或撤离可全部带回。阵亡时可抢救 {{ salvageCapOf(state) }} 格，每项占一格。</p>
+        <p v-if="!loot.length">尚未拾取战利品。</p>
+        <div v-for="e in loot" :key="e.kind + e.id" class="loot-line">
+          <img class="px s24" :src="lootIcon(e)" alt="">{{ lootName(e) }} <b>×{{ e.qty }}</b>
+        </div>
+        <button class="btn primary" autofocus @click="pouch?.close()">继续远征</button>
+      </section>
+    </dialog>
     <BattleOverlay />
 
     <!-- Node sheet: what waits there, and the button to step onto it. -->
@@ -359,7 +412,7 @@ function onKey(e: KeyboardEvent): void {
         </div>
 
         <footer class="sheet-foot">
-          <button class="btn primary" :disabled="!info.reachable" @click="c.go(info.id)">前往</button>
+          <button class="btn primary" :disabled="!info.reachable" @click="travel(info.id)">前往</button>
           <button class="btn ghost" @click="c.pick(null)">取消</button>
         </footer>
       </div>
@@ -404,6 +457,7 @@ function onKey(e: KeyboardEvent): void {
   background: radial-gradient(ellipse at 50% 100%, #161226 0%, #0b0a10 70%);
 }
 /* While a battle is on, the map's own controls step aside for the overlay. */
+.screen.battling .host { visibility: hidden; }
 .screen.battling .bottom {
   display: none;
 }
@@ -982,7 +1036,7 @@ function onKey(e: KeyboardEvent): void {
     display: none;
   }
   .hintbar {
-    display: none;
+    font-size: 12px;
   }
 }
 
@@ -1028,5 +1082,28 @@ function onKey(e: KeyboardEvent): void {
   from {
     opacity: 0;
   }
+}
+.edge.chosen path { stroke: var(--gold-hi); stroke-width: 1.4; stroke-dasharray: 3 1; }
+@media (prefers-reduced-motion: reduce) {
+  .hero .hero-sprite, .node.current .halo { animation: none; }
+}
+.loot-sheet { margin: auto; padding: 0; color: var(--text); width: min(26rem, 92vw); max-height: 84dvh; border: 2px solid #956839; }
+.loot-sheet::backdrop { background: #080611cc; }
+.loot-sheet section { padding: 1rem; display: grid; gap: 0.65rem; }
+.loot-line { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 5px; }
+.loot-line b { margin-left: auto; color: var(--gold-hi); }
+.bag-key { min-height: 36px; white-space: nowrap; }
+.map-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#090817cc, #0d0e2055 40%, #090817dd),
+    radial-gradient(ellipse 290px 100% at center, #080a19aa, transparent);
+}
+@media (max-width: 460px) {
+  .top { gap: 2px; padding-inline: 4px; }
+  .corner { gap: 2px; }
+  .corner .bag-key { padding: 3px; }
+  .bag-caption { display: none; }
+  .status { min-width: 0; }
 }
 </style>

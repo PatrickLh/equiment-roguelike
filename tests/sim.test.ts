@@ -8,7 +8,7 @@ import { Game } from '../src/core/game'
 import { itemScore } from '../src/core/items'
 import { autoResolve, playDungeon } from '../src/core/sim'
 import type { SimPolicy, SimResult } from '../src/core/sim'
-import { syncEnabled } from '../src/core/village'
+import { canAfford, syncEnabled } from '../src/core/village'
 
 const RUNS = Number(process.env.SIM_N ?? 60)
 
@@ -46,6 +46,7 @@ interface Row {
 }
 
 const rows: Row[] = [
+  { name: '一阶最佳 · 剑 · 废弃矿坑', gear: 't1', build: 'sword', pick: 'best', dungeon: 'old_mine', policy: { boss: 'healthy' } },
   { name: '初始装备 · 迷雾森林', gear: 'starter', build: 'sword', pick: 'median', dungeon: 'mist_forest', policy: { boss: 'healthy' } },
   { name: '初始装备 · 迷雾森林（避战撤离）', gear: 'starter', build: 'sword', pick: 'median', dungeon: 'mist_forest', policy: { boss: 'never' } },
   { name: '一阶中位 · 剑 · 迷雾森林', gear: 't1', build: 'sword', pick: 'median', dungeon: 'mist_forest', policy: { boss: 'healthy' } },
@@ -71,8 +72,17 @@ describe('balance simulation', () => {
     const lines: string[] = []
     for (const row of rows) {
       const results: SimResult[] = []
+      let ready = 0
+      let repeats = 0
+      let turns = 0
       for (let seed = 1; seed <= RUNS; seed++) {
-        const result = playDungeon(makeGame(row, seed), row.dungeon, row.policy)
+        const g = makeGame(row, seed)
+        const endTurn = g.endBattleTurn.bind(g)
+        g.endBattleTurn = () => { turns++; endTurn() }
+        const result = playDungeon(g, row.dungeon, row.policy)
+        const v = g.st.village
+        if (v.blueprints.some(id => canAfford(v.bag, BLUEPRINTS[id].cost))) ready++
+        if (v.bag.wolf_pelt >= 2 * BLUEPRINTS.leather_cap.cost.wolf_pelt) repeats++
         expect(result, `${row.name} seed ${seed} did not finish`).not.toBeNull()
         results.push(result!)
       }
@@ -80,6 +90,7 @@ describe('balance simulation', () => {
       const avg = (f: (r: SimResult) => number): string => (results.reduce((s, r) => s + f(r), 0) / results.length).toFixed(1)
       const deaths = results.filter((r) => r.outcome === 'dead')
       const deathStep = deaths.length ? (deaths.reduce((s, r) => s + r.steps, 0) / deaths.length).toFixed(1) : '-'
+      if (row.gear === 'starter') console.log(`${row.name} 平均结束回合 ${(turns/RUNS).toFixed(1)}，可打造 ${ready}/${RUNS}，可造两顶皮帽 ${repeats}/${RUNS}`)
       lines.push(
         `${row.name}: 通关 ${pct((r) => r.outcome === 'cleared')} · 撤离 ${pct((r) => r.outcome === 'escaped')} · 阵亡 ${pct((r) => r.outcome === 'dead')}（平均倒在第 ${deathStep} 站）· 平均等级 ${avg((r) => r.level)} · 平均击杀 ${avg((r) => r.kills)}`,
       )

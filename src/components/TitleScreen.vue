@@ -49,7 +49,7 @@ function newGame(): void {
     <section class="scene">
       <img class="px mate left" :src="monsterIcon('slime')" alt="">
       <div class="halo"><img class="px hero" :src="hero" alt=""></div>
-      <img class="px mate right" :src="monsterIcon('beast')" alt="">
+      <img class="px mate right" :src="monsterIcon('wolf')" alt="">
     </section>
     <footer class="foot">
       <span>原型 v0.1 · 自动存档</span>

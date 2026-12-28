@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { BLUEPRINTS, DUNGEON_LIST, SKILLS } from '../../core/data'
+import { routeLayers } from '../../core/route'
+import { BLUEPRINTS, DUNGEON_LIST, MONSTERS, SKILLS } from '../../core/data'
 import { MAX_ACTIVE_SKILLS, POTION_CAP, SCROLL_CAP } from '../../core/formulas'
 import { BASIC_COPIES, SKILL_COPIES } from '../../core/battle'
 import { availableActives } from '../../core/village'
@@ -43,12 +44,14 @@ const cards = computed(() =>
     const blueprints = Object.values(BLUEPRINTS).filter((b) => b.dungeon === d.id && !b.starter)
     return {
       d,
+      boss: MONSTERS[d.boss],
+      unknown: blueprints.filter(b => !v.blueprints.includes(b.id)).length,
       unlocked: v.unlocked.includes(d.id),
       prevName: DUNGEON_LIST[i - 1]?.name ?? '',
       nextName: DUNGEON_LIST[i + 1]?.name ?? '',
       cleared: v.cleared.includes(d.id),
       bossSlain: v.bossKilled.includes(d.id),
-      monsters: dungeonMonsters(d).map((m) => ({ name: m.name, icon: monsterIcon(m.art), kind: m.kind })),
+      monsters: dungeonMonsters(d).map((m) => ({ name: m.name, icon: monsterIcon(m.id), kind: m.kind })),
       materials: dungeonMaterials(d).map((m) => ({ name: m.name, icon: materialIcon(m.id) })),
       blueprints: blueprints.map((b) => ({
         name: b.name,
@@ -88,7 +91,7 @@ const cards = computed(() =>
       <span class="dim small">遭遇敌人时抽牌战斗：每回合 3 能量、手牌 5 张；沿节点一路向上，击败最上层的 Boss 即通关</span>
     </div>
 
-    <article v-for="k in cards" :key="k.d.id" class="dungeon panel" :class="{ locked: !k.unlocked }">
+    <article v-for="k in cards" :key="k.d.id" class="dungeon panel" :data-theme="k.d.id" :class="{ locked: !k.unlocked }">
       <header>
         <span class="gate" :class="{ shut: !k.unlocked }">
           <img class="px" :src="tileIcon(k.unlocked ? 'portal0' : 'door')" alt="">
@@ -96,11 +99,16 @@ const cards = computed(() =>
         <div class="title">
           <h2>
             {{ k.d.name }}
-            <em class="tag">{{ tierName(k.d.tier) }} · {{ k.d.floors * 2 }} 站</em>
+            <em class="tag">{{ tierName(k.d.tier) }} · {{ routeLayers(k.d) }} 站</em>
             <em v-if="k.cleared" class="tag done">已通关</em>
             <em v-if="k.bossSlain" class="tag boss">Boss 已击败</em>
           </h2>
           <p class="muted">{{ k.d.desc }}</p>
+          <div class="summit">
+            <img class="px s32" :src="monsterIcon(k.boss.id)" alt="">
+            <b>首领 · {{ k.boss.name }}</b>
+            <span v-if="k.unlocked">未学图纸 {{ k.unknown }} / {{ k.blueprints.length }}</span>
+          </div>
           <p v-if="k.unlocked" class="reward" :class="{ claimed: k.cleared }">
             <img class="px s20" :src="itemIcon('blueprint')" alt="">
             <template v-if="k.cleared">首通奖励已领取<template v-if="k.nextName">，「{{ k.nextName }}」已解锁</template></template>
@@ -117,14 +125,14 @@ const cards = computed(() =>
 
       <div v-if="k.unlocked" class="facts">
         <section>
-          <h3 class="section-title">推荐属性</h3>
+          <h3 class="section-title">出发评估 · {{ k.rec.every(r => r.ok) ? '达到推荐' : '建议补强' }}</h3>
           <ul class="rec">
             <li v-for="r in k.rec" :key="r.label">
               <img class="px s16" :src="r.icon" alt=""><span>{{ r.label }}</span>
-              <b :class="r.ok ? 'good' : 'bad'">{{ r.need }}</b><small>你有 {{ r.have }}</small>
+              <b :class="r.ok ? 'good' : 'bad'">{{ r.have }} / {{ r.need }}</b><small>{{ r.ok ? '达标' : '还差 ' + (r.need - r.have) }}</small>
             </li>
           </ul>
-          <p class="hint">低于推荐也能进，只是更危险。通关需要击败最上层的 Boss。</p>
+          <p class="hint">当前值 / 推荐值，未达标也可进入。通关需要击败最上层的 Boss。</p>
         </section>
 
         <section>
@@ -217,7 +225,7 @@ header {
   width: 3.8rem;
   height: 3.8rem;
   border: 1px solid var(--line-hi);
-  border-radius: 10px;
+  border-radius: 0;
   background: radial-gradient(circle at 50% 50%, #2a3550, #15121f);
 }
 .gate.shut {
@@ -388,5 +396,16 @@ h2 {
   align-items: center;
   gap: 0.5rem;
   color: var(--muted);
+}
+.dungeon { --accent: #81c6a0; border-top: 3px solid var(--accent); }
+.dungeon[data-theme="old_mine"] { --accent: #ef9659; }
+.summit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--accent); }
+.summit span { color: var(--text); font-size: 0.9rem; }
+.hint { color: var(--muted); }
+@media (max-width: 620px) {
+  .depart { grid-template-columns: minmax(0, 1fr); }
+  header { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .gate { display: none; }
+  .go { min-height: 44px; }
 }
 </style>

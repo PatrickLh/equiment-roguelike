@@ -1,5 +1,7 @@
+import { actors } from '../view/characters'
+import { inventoryArt } from '../view/inventoryArt'
 // Pixel sprites for the HTML interface, as cached data URLs.
-import { BLUEPRINTS, MATERIALS } from '../core/data'
+import { BLUEPRINTS, MATERIALS, MONSTERS as enemies } from '../core/data'
 import { CROWN, GEAR, ICONS, ITEMS, MONSTERS, TILES, UI, WEAPONS, materialSprite } from '../view/sprites'
 import type { SpriteMap } from '../view/sprites'
 import { heroMap, rasterize, weaponSpriteKey } from '../view/pixel'
@@ -18,11 +20,11 @@ export function spriteUrl(map: SpriteMap): string {
 }
 
 export function skillIcon(id: string): string {
-  return spriteUrl(ICONS[id] ?? ICONS.swift_step)
+  return spriteUrl(inventoryArt[id] ?? ICONS[id] ?? ICONS.swift_step)
 }
 
-export function monsterIcon(art: string): string {
-  return spriteUrl(MONSTERS[art] ?? MONSTERS.slime)
+export function monsterIcon(id: string): string {
+  return spriteUrl(actors[id] ?? MONSTERS[enemies[id]?.art ?? id] ?? MONSTERS.slime)
 }
 
 export function itemIcon(kind: 'potion' | 'scroll' | 'blueprint' | 'gold' | 'pages'): string {
@@ -31,7 +33,7 @@ export function itemIcon(kind: 'potion' | 'scroll' | 'blueprint' | 'gold' | 'pag
 
 export function materialIcon(id: string): string {
   const m = MATERIALS[id]
-  return spriteUrl(materialSprite(m?.shape ?? 'gem', m?.color ?? '#ffffff'))
+  return spriteUrl(inventoryArt[id] ?? materialSprite(m?.shape ?? 'gem', m?.color ?? '#ffffff'))
 }
 
 export function crownIcon(): string {
@@ -44,6 +46,7 @@ export function heroIcon(face: Face, armor: string, helmet: string): string {
 
 export function blueprintIcon(bpId: string): string {
   const bp = BLUEPRINTS[bpId]
+  if (inventoryArt[bpId]) return spriteUrl(inventoryArt[bpId])
   if (!bp) return itemIcon('blueprint')
   return bp.slot === 'weapon' ? spriteUrl(WEAPONS[weaponSpriteKey(bp.art)]) : spriteUrl(GEAR[bp.slot] ?? GEAR.amulet)
 }

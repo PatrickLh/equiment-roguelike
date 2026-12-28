@@ -25,7 +25,7 @@ const cats = computed(() => [
 
 const items = computed(() => sortItems(c.v.warehouse.filter((it) => view.storeSlot === 'all' || it.slot === view.storeSlot)))
 // With nothing picked, the first item of the list is shown, so the panel is never empty on a touch screen.
-const selected = computed(() => c.v.warehouse.find((it) => it.uid === view.storeUid) ?? items.value[0] ?? null)
+const selected = computed(() => items.value.find((it) => it.uid === view.storeUid) ?? items.value[0] ?? null)
 const worn = computed(() => (selected.value ? (c.v.equip[selected.value.slot] ?? null) : null))
 const socketed = computed(() => selected.value?.sockets.filter((s) => s !== null).length ?? 0)
 const price = computed(() => (selected.value ? sellPrice(selected.value) : 0))
@@ -44,13 +44,15 @@ const sureScrap = ref(false)
 const sureSell = ref(false)
 const pickerEl = ref<HTMLElement | null>(null)
 watch(
-  () => selected.value?.uid,
+  [() => selected.value?.uid, () => selected.value?.locked, cat],
   () => {
     keeping.value = null
     sureScrap.value = false
     sureSell.value = false
   },
 )
+
+watch(keeping, () => { sureScrap.value = false })
 
 // The choice list opens under a long card, so bring it into view.
 watch(keeping, async (value) => {
@@ -65,6 +67,7 @@ function equip(it: Item): void {
 
 function sell(it: Item): void {
   if (!sureSell.value) {
+    keeping.value = null
     sureSell.value = true
     return
   }
@@ -142,15 +145,17 @@ const have = (m: MaterialDef): number => c.v.bag[m.id] ?? 0
 
     <section v-if="cat === 'gear' && selected" class="scroll detail">
       <ItemCard v-if="worn" :item="worn" compact class="worn" />
-      <p v-if="worn" class="dim small compare">对比：仓库里的这件（右边的绿色和红色是相对身上那件的变化）</p>
+      <p v-if="worn" class="dim small compare">下方为仓库装备 · 增减值相对当前穿戴</p>
       <ItemCard :item="selected" :compare="worn" sticky>
         <template #actions>
-          <button class="btn danger" @click="keeping = { kind: 'skill' }">拆解</button>
-          <button class="btn" @click="sell(selected)">{{ sureSell ? `确定出售？+${price} 金币` : `出售 +${price} 金币` }}</button>
+          <button class="btn" :aria-pressed="!!selected.locked" @click="c.setItemLock(selected.uid, !selected.locked)">{{ selected.locked ? '解锁' : '锁定' }}</button>
+          <button class="btn danger" :disabled="selected.locked" @click="sureSell = false; keeping = choices[0] ?? { kind: 'skill' }">拆解</button>
+          <button class="btn" :disabled="selected.locked" @click="sell(selected)">{{ sureSell ? `确定出售？+${price} 金币` : `出售 +${price} 金币` }}</button>
           <button class="btn primary" @click="equip(selected)">{{ worn ? '替换身上的' : '装备' }}</button>
         </template>
       </ItemCard>
 
+      <p v-if="sureSell && socketed" class="bad">出售将同时失去 {{ socketed }} 个已镶嵌配件。</p>
       <div v-if="keeping" ref="pickerEl" class="picker panel">
         <h3 class="section-title">拆解 {{ blueprintName(selected.bp) }} <em>装备会消失，只能留下一条</em></h3>
         <template v-if="choices.length">
@@ -159,7 +164,7 @@ const have = (m: MaterialDef): number => c.v.bag[m.id] ?? 0
             <span>{{ choiceText(ch, selected) }}</span>
           </label>
         </template>
-        <p v-else class="muted small">这件装备没有技能和词条，拆解后什么也留不下。</p>
+        <p v-else class="muted small">没有可提取的原生技能或词条。</p>
         <p v-if="socketed" class="muted small">插孔里的 {{ socketed }} 个配件会先退回配件盒。</p>
         <div class="btns">
           <button class="btn ghost sm" @click="keeping = null">取消</button>

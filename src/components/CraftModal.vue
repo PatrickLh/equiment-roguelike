@@ -19,6 +19,12 @@ const confirming = ref(false)
 const timers: number[] = []
 
 const name = computed(() => BLUEPRINTS[props.item.bp]?.name ?? props.item.bp)
+const worn = computed(() => c.v.equip[props.item.slot])
+function equip(): void {
+  c.equip(props.item.uid)
+  if (worn.value?.uid === props.item.uid) emit('close')
+}
+
 const anvil = computed(() => uiIcon('anvil'))
 // Three waves of sparks, one per hammer blow, fanning upwards from the anvil.
 const sparks = Array.from({ length: 30 }, (_, i) => {
@@ -29,6 +35,9 @@ const sparks = Array.from({ length: 30 }, (_, i) => {
 })
 
 function reveal(): void {
+  if (!forging.value) return
+  for (const t of timers) window.clearTimeout(t)
+  timers.length = 0
   forging.value = false
   // The forge already rang when the rules rolled the item; this is the result's own note.
   c.audio.play(props.item.rarity >= 4 ? 'levelup' : props.item.rarity >= 2 ? 'learn' : 'pickup')
@@ -39,6 +48,7 @@ function restart(): void {
   timers.length = 0
   confirming.value = false
   forging.value = true
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return reveal()
   for (const at of HIT_AT) timers.push(window.setTimeout(() => c.audio.play('hit'), at * FORGE_MS))
   timers.push(window.setTimeout(reveal, FORGE_MS))
 }
@@ -84,25 +94,30 @@ onBeforeUnmount(() => {
       <div class="hammer"><i class="handle" /><i class="head" /></div>
       <img class="px anvil" :src="anvil" alt="">
       <i v-for="(s, i) in sparks" :key="i" class="spark" :class="`w${s.wave}`" :style="{ '--tx': s.tx, '--ty': s.ty }" />
-      <p class="doing">锻造中…</p>
+      <button class="doing" @click="reveal">锻造中 · 点击跳过</button>
     </div>
     <div v-else class="reveal" :class="`r${item.rarity}`">
       <div class="showcase">
         <i class="rays" />
+        <div class="quality" aria-hidden="true">
+          <i v-for="n in 6 + item.rarity * 4" :key="n"
+            :style="{ '--angle': n * 137.5 + 'deg', '--distance': (3 + n % 4 * 0.65) + 'rem', animationDelay: n % 5 * 30 + 'ms' }" />
+        </div>
         <span class="tile plain big"><img class="px" :src="blueprintIcon(item.bp)" alt=""></span>
         <div class="titles">
           <p class="rt">{{ name }}</p>
           <p class="muted"><b class="rt">{{ rarityName(item) }}</b> · {{ slotName[item.slot] }} · {{ tierName(item.tier) }}</p>
-          <p class="dim small">打造完成</p>
+          <p class="muted small">{{ worn ? '对比已装备的' + BLUEPRINTS[worn.bp].name : '该部位尚未装备' }}</p>
         </div>
       </div>
-      <ItemCard :item="item" class="detail scroll" />
+      <ItemCard :item="item" :compare="worn" class="detail scroll" />
       <div class="acts">
         <button class="btn danger" @click="scrap">
-          {{ confirming ? `确定销毁？+${sellPrice(item)} 金币` : `销毁（熔掉得 ${sellPrice(item)} 金币）` }}
+          {{ confirming ? `确定销毁？+${sellPrice(item)} 金币` : `熔掉 +${sellPrice(item)} 金币` }}
         </button>
-        <button v-if="again" class="btn" @click="emit('more')">保留并再打造</button>
-        <button class="btn primary" @click="emit('close')">保留</button>
+        <button v-if="again" class="btn" @click="emit('more')">保留并再造</button>
+        <button class="btn" @click="emit('close')">存入仓库</button>
+        <button class="btn primary" @click="equip">直接装备</button>
       </div>
     </div>
   </div>
@@ -125,7 +140,7 @@ onBeforeUnmount(() => {
   width: 19rem;
   height: 13rem;
   border: 1px solid #5a3a1a;
-  border-radius: 14px;
+  border-radius: 0;
   background:
     radial-gradient(ellipse at 50% 62%, rgba(255, 140, 50, 0.28), transparent 62%),
     linear-gradient(180deg, #241a16, #130e14);
@@ -218,15 +233,15 @@ onBeforeUnmount(() => {
 }
 
 .reveal {
-  --rc: var(--line-hi);
+  overflow: hidden;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 0.7rem;
   width: min(31rem, 100%);
-  max-height: 100%;
+  max-height: calc(100dvh - 1.6rem);
   padding: 0.8rem;
   border: 1px solid color-mix(in srgb, var(--rc) 55%, var(--line));
-  border-radius: 14px;
+  border-radius: 0;
   background:
     radial-gradient(ellipse at 22% 12%, color-mix(in srgb, var(--rc) 20%, transparent), transparent 55%),
     linear-gradient(180deg, #221c33, #17141f);
@@ -249,7 +264,7 @@ onBeforeUnmount(() => {
   transform: translateY(-50%);
   background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--rc) 60%, transparent) 0 7deg, transparent 7deg 24deg);
   mask: radial-gradient(circle, #000 0 28%, transparent 68%);
-  animation: spin 7s linear infinite;
+  animation: spin 12s steps(48) infinite;
   pointer-events: none;
 }
 .reveal.r0 .rays,
@@ -278,10 +293,49 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 .acts {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
+}
+
+.doing {
+  background: #17101a;
+  border: 0;
+  cursor: pointer;
+  padding: 0.65rem;
+  letter-spacing: 0.1em;
+}
+.reveal, .forge {
+  outline: 2px solid #100c14;
+  outline-offset: -4px;
+  border-width: 3px;
+}
+.reveal .btn, .big {
+  border-radius: 0;
+  box-shadow: inset 0 -3px #0004, inset 0 2px #fff2;
+}
+.reveal .btn:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 2px #0005;
+}
+.acts .danger {
+  grid-column: 1 / -1;
+  font-size: 0.9rem;
+}
+.acts:has(> :nth-child(4)) .danger {
+  grid-column: auto;
+}
+@media (max-height: 500px) and (min-width: 600px) {
+  .reveal {
+    width: min(60rem, 100%);
+    grid-template-columns: 24rem minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .detail { grid-column: 2; grid-row: 1 / 3; }
+  .showcase { overflow: hidden; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal, .rays, .forge, .hammer, .spark, .flash { animation: none; }
 }
 
 @keyframes strike {
@@ -349,5 +403,29 @@ onBeforeUnmount(() => {
   to {
     transform: translateY(-50%) rotate(1turn);
   }
+}
+.quality {
+  position: absolute;
+  left: 3.4rem;
+  top: 50%;
+  pointer-events: none;
+  z-index: 1;
+}
+.quality i {
+  position: absolute;
+  height: 4px;
+  width: 4px;
+  background: var(--rc);
+  box-shadow: 0 0 5px var(--rc);
+  animation: reveal-pixel 620ms steps(15) both;
+}
+.quality i:nth-child(3n) { background: #fff5ce; }
+@keyframes reveal-pixel {
+  from { opacity: 0; transform: rotate(var(--angle)) translateX(1rem); }
+  25% { opacity: 1; }
+  to { opacity: 0; transform: rotate(var(--angle)) translateX(var(--distance)) scale(.4); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quality { display: none; }
 }
 </style>

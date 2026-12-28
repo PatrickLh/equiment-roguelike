@@ -4,10 +4,10 @@ import { BLUEPRINTS, SKILLS } from '../../core/data'
 import { MAX_ACTIVE_SKILLS } from '../../core/formulas'
 import { contentUid, itemSkills, skillDesc } from '../../core/items'
 import { SLOT_NAMES, SLOT_TYPES } from '../../core/types'
-import type { Item, SkillInst, SlotType, SocketContent } from '../../core/types'
-import { availableActives } from '../../core/village'
+import type { Item, SkillInst, SlotType } from '../../core/types'
+import { availableActives, previewSocket } from '../../core/village'
 import { blueprintIcon, skillIcon, slotIcon } from '../../ui/icons'
-import { blueprintName, rarityName, socketDesc, socketIcon, socketLabel, socketTag, skillName, skillTag } from '../../ui/format'
+import { blueprintName, powerOf, rarityName, socketDesc, socketIcon, socketLabel, socketTag, skillName, skillTag } from '../../ui/format'
 import { useController, view } from '../../ui/use'
 import ItemCard from '../ItemCard.vue'
 
@@ -87,10 +87,35 @@ function pick(uid: number | null, slot: SlotType): void {
   view.gearUid = uid
 }
 
-function fill(index: number, comp: SocketContent): void {
-  const it = item.value
-  if (!it) return
-  c.socket(it.uid, index, contentUid(comp))
+const candidate = ref<number | null>(null)
+const forecast = ref<HTMLElement | null>(null)
+watch(candidate, async uid => {
+  if (uid === null) return
+  await nextTick()
+  forecast.value?.scrollIntoView({ block: 'nearest' })
+})
+watch(filling, () => { candidate.value = null })
+const preview = computed(() => {
+  const comp = c.v.components.find(part => contentUid(part) === candidate.value)
+  if (!item.value || !comp || filling.value === null) return null
+  const result = previewSocket(c.state.value, item.value.slot, filling.value, comp)
+  if (!result) return null
+  const before = c.stats.value.stats
+  const fields = { atk: '攻击', def: '防御', maxHp: '生命', crit: '暴击', dodge: '闪避', fire: '火焰伤害', gold: '金币加成', salvage: '抢救格', dmgTaken: '承伤比例' }
+  const changes = (Object.keys(fields) as (keyof typeof fields)[]).flatMap(key => {
+    if (before[key] === result.stats[key]) return []
+    const fmt = (n: number) => key === 'dmgTaken' ? Math.round(n * 100) + '%'
+      : ['crit', 'dodge', 'fire', 'gold'].includes(key) ? n + '%' : String(n)
+    return [fields[key] + ' ' + fmt(before[key]) + ' → ' + fmt(result.stats[key])]
+  })
+  const active = comp.kind === 'skill' && SKILLS[comp.skill.id]?.kind === 'active'
+  const deck = active ? (result.enabled.includes(contentUid(comp)) ? '将加入牌库' : '未加入牌库，请检查同名技能或启用上限') : ''
+  return { comp, after: result.item, changes, deck }
+})
+
+function fill(): void {
+  if (!item.value || !preview.value || filling.value === null) return
+  c.socket(item.value.uid, filling.value, contentUid(preview.value.comp))
   filling.value = null
 }
 
@@ -160,7 +185,7 @@ function unequip(): void {
     </aside>
 
     <section class="detail scroll">
-      <ItemCard v-if="item" :item="item">
+      <ItemCard v-if="item" :item="item" sticky>
         <template #socket="{ content, index }">
           <span v-if="content" class="hole filled">
             <img class="px s16" :src="socketIcon(content)" alt="">
@@ -175,13 +200,15 @@ function unequip(): void {
           </button>
         </template>
         <template #actions>
-          <button class="btn" @click="unequip">卸下</button>
+          <button class="btn" :aria-pressed="!!item.locked" @click="c.setItemLock(item.uid, !item.locked)">{{ item.locked ? '解锁' : '锁定' }}</button>
+          <button class="btn" @click="view.storeSlot = item.slot; view.storeUid = null; tab = 'store'">同部位对比</button>
+          <button class="btn" data-action="unequip" @click="unequip">卸下</button>
         </template>
       </ItemCard>
 
       <div v-if="item && filling !== null" ref="picker" class="picker panel">
         <h3 class="section-title">镶进第 {{ filling + 1 }} 个插孔 <em>随时可以免费取出</em></h3>
-        <button v-for="comp in c.v.components" :key="contentUid(comp)" class="part" @click="fill(filling, comp)">
+        <button v-for="comp in c.v.components" :key="contentUid(comp)" class="part" :aria-pressed="candidate === contentUid(comp)" @click="candidate = contentUid(comp)">
           <span class="tile plain"><img class="px" :src="socketIcon(comp)" alt=""></span>
           <span class="text">
             <b>{{ socketLabel(comp) }} <em class="tag" :class="comp.kind === 'affix' ? 'affix' : 'active'">{{ socketTag(comp) }}</em></b>
@@ -189,6 +216,13 @@ function unequip(): void {
           </span>
         </button>
         <p v-if="!c.v.components.length" class="dim small">配件盒是空的。拆解装备可以得到技能和词条。</p>
+        <div v-if="preview" ref="forecast" class="forecast" aria-live="polite">
+          <b>{{ socketLabel(preview.comp) }} · 镶嵌预览</b>
+          <p>装备战力 {{ powerOf(item) }} → {{ powerOf(preview.after) }} · {{ rarityName(item) }} → {{ rarityName(preview.after) }}</p>
+          <p v-for="line in preview.changes" :key="line" class="good">{{ line }}</p>
+          <p v-if="preview.deck">{{ preview.deck }}</p>
+          <button class="btn primary" @click="fill">确认镶嵌</button>
+        </div>
         <button class="btn ghost sm" @click="filling = null">取消</button>
       </div>
 
@@ -449,5 +483,22 @@ section {
   .text small.wrap {
     display: none;
   }
+}
+@media (max-width: 620px) {
+  .gear { grid-template-columns: 34% minmax(0, 1fr); }
+  .worn .row { flex-direction: column; gap: 2px; }
+  .row small { display: none; }
+  .worn .section-title { flex-wrap: wrap; }
+  .traits { max-height: 6rem; }
+}
+.part[aria-pressed="true"], .forecast {
+  background: #302515;
+  box-shadow: inset 3px 0 var(--gold);
+}
+.forecast { padding: 0.7rem; line-height: 1.6; }
+.forecast b { color: var(--gold-hi); }
+.forecast .btn { margin-top: 5px; min-height: 40px; }
+@media (pointer: coarse) {
+  .gear .hole.open, .gear .part, .gear .hole .btn { min-height: 40px; }
 }
 </style>

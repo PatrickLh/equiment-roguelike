@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted } from 'vue'
+import BattleEffects from './components/BattleEffects.vue'
 import Backdrop from './components/Backdrop.vue'
 import HelpModal from './components/HelpModal.vue'
 import ResultScreen from './components/ResultScreen.vue'
@@ -30,12 +31,16 @@ function onKey(e: KeyboardEvent): void {
   }
 }
 
+const visibility = () => c.audio.setHidden(document.hidden)
 onMounted(() => {
+  visibility()
+  document.addEventListener('visibilitychange', visibility)
   window.addEventListener('pointerdown', unlock, { passive: true })
   window.addEventListener('keydown', onKey)
 })
 
 onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', visibility)
   window.removeEventListener('pointerdown', unlock)
   window.removeEventListener('keydown', onKey)
 })
@@ -51,6 +56,7 @@ onBeforeUnmount(() => {
     <SalvageScreen v-else-if="screen === 'salvage'" />
     <ResultScreen v-else />
   </main>
+  <BattleEffects />
   <TransitionGroup name="toast" tag="div" class="toasts">
     <div v-for="n in shown" :key="n.id" class="toast" :class="n.kind">{{ n.text }}</div>
   </TransitionGroup>

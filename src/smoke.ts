@@ -87,12 +87,110 @@ async function measureScreen(tag: string): Promise<void> {
 }
 
 async function run(): Promise<void> {
+  if (params.has('mix')) {
+    const press = async (selector: string) => {
+      const el = document.querySelector<HTMLButtonElement>(selector)!
+      const rect = el.getBoundingClientRect()
+      if (!el.contains(document.elementFromPoint(rect.x + rect.width/2, rect.y + rect.height/2))) throw new Error('Hidden ' + selector)
+      el.click()
+      await nextTick()
+    }
+    await sleep(500)
+    await press('.mix-open')
+    const inputs = document.querySelectorAll<HTMLInputElement>('.mixer input')
+    if (inputs.length !== 3) throw new Error('Missing controls')
+    if (!params.has('restored')) {
+      inputs.forEach((el, i) => {
+        el.value = String([12, 44, 0][i])
+        el.dispatchEvent(new Event('input'))
+      })
+      if (!c.muted.value) await press('.mixer header button')
+      location.replace(location.href + '&restored')
+      return
+    }
+    if (!c.muted.value || [...inputs].map(el => el.value).join() !== '12,44,0') throw new Error('Not restored')
+    await press('.mixer header button')
+    await press('.mixer footer button')
+    await press('.mixer footer .primary')
+    if (c.muted.value || c.levels.music !== 65 || c.levels.effects !== 90 || c.levels.ambience !== 45) throw new Error('Reset failed')
+    report.push('mix restored and reset')
+  }
   c.startNew()
   await waitIdle()
   if (measure) await measureScreen('village')
 
-  c.enterDungeon('mist_forest')
+  if (params.has('forge')) {
+    c.v.bag.wolf_pelt = 3
+    c.state.value = { ...c.state.value }
+    await nextTick()
+    const press = async (selector: string) => {
+      const el = document.querySelector<HTMLButtonElement>(selector)
+      if (!el || el.disabled) throw new Error('Unavailable ' + selector)
+      const r = el.getBoundingClientRect()
+      if (!el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) {
+        throw new Error('Obscured ' + selector + ' ' + rectOf(el))
+      }
+      report.push(selector + ' ' + rectOf(el))
+      el.click()
+      await nextTick()
+    }
+    await press('.places .smith')
+    await press('.smith .actions button')
+    await press('.forge .doing')
+    if (!document.querySelector('.reveal .quality i')) throw new Error('Missing quality burst')
+    await sleep(430)
+    await press('.reveal .primary')
+    if (c.v.equip.helmet?.bp !== 'leather_cap') throw new Error('Equip failed')
+    await press('.brand')
+    await press('.places .gear')
+    await press('.row:nth-of-type(2)')
+    const lock = '.gear button[aria-pressed]'
+    await press(lock)
+    if (!c.v.equip.helmet?.locked) throw new Error('Lock failed')
+    await press('[data-action="unequip"]')
+    await press('.brand')
+    await press('.places .store')
+    await press('.filters .pill:nth-child(3)')
+    const warehouseLock = '.store .detail button[aria-pressed]'
+    if (document.querySelector(warehouseLock)?.getAttribute('aria-pressed') !== 'true') throw new Error('Lost lock')
+    await press(warehouseLock)
+    if (c.v.warehouse.some(item => item.locked)) throw new Error('Unlock failed')
+    await press('.brand')
+    c.v.equip.weapon!.sockets = [null]
+    c.v.components.push({ kind: 'affix', affix: { uid: 9001, id: 'power', strength: 1, value: 2 } })
+    c.state.value = { ...c.state.value }
+    await press('.places .gear')
+    await press('.gear .row')
+    const scrollPress = async (selector: string) => {
+      document.querySelector(selector)?.scrollIntoView({ block: 'center', behavior: 'instant' })
+      await sleep(100)
+      await press(selector)
+    }
+    const atk = c.stats.value.stats.atk
+    await scrollPress('.gear .hole.open')
+    await sleep(400)
+    await scrollPress('.gear .part')
+    if (c.stats.value.stats.atk !== atk || !document.querySelector('.forecast')?.textContent?.includes('攻击')) throw new Error('Bad preview')
+    await scrollPress('.forecast button')
+    if (c.stats.value.stats.atk !== atk + 2) throw new Error('Bad socket result')
+    await press('.brand')
+    await press('.places .depart')
+    const counts = Array.from(document.querySelectorAll('.dungeon h2 .tag:first-child'), el => el.textContent)
+    if (!counts[0]?.includes('10 站') || !counts[1]?.includes('12 站')) throw new Error('Route length mismatch')
+    if (document.querySelectorAll('.summit').length !== 2) throw new Error('Missing boss')
+    const result = document.createElement('div')
+    result.id = 'smoke-result'
+    result.textContent = 'SMOKE-OK ' + report.join(' | ')
+    document.body.appendChild(result)
+    return
+  }
+
+  const mine = params.has('mine')
+  if (mine) c.v.unlocked.push('old_mine')
+  c.enterDungeon(mine ? 'old_mine' : 'mist_forest')
   await waitIdle()
+  const scene = document.querySelector<HTMLCanvasElement>('.screen canvas')
+  if (!scene || scene.dataset.scene !== (mine ? 'mine' : 'forest') || scene.width !== 384) throw new Error('Missing dungeon scene')
   report.push(`dungeon=${c.screen.value} reach=${c.route.value?.reachCount ?? 0}`)
   if (measure) await measureScreen('route')
 
@@ -101,6 +199,112 @@ async function run(): Promise<void> {
     if (!r) break
     const reach = r.nodes.filter((n) => n.reachable)
     if (!reach.length) break
+    if (params.has('bosscheck')) {
+      const run = c.state.value.run!
+      run.loot.materials = { wolf_pelt: 3, iron_ore: 2 }
+      run.loot.gold = 15
+      c.state.value = { ...c.state.value }
+      await nextTick()
+      const click = async (selector: string) => {
+        const el = document.querySelector<HTMLButtonElement>(selector)
+        if (!el || el.disabled) throw new Error('Missing ' + selector)
+        el.scrollIntoView({ block: 'nearest' })
+        const rect = el.getBoundingClientRect()
+        if (!el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))) throw new Error('Covered ' + selector)
+        el.click()
+        await nextTick()
+      }
+      await click('.bag-key')
+      if (document.querySelectorAll('.loot-line').length !== 3) throw new Error('Missing loot ' + document.querySelector('.loot-sheet')?.textContent)
+      await click('.loot-sheet button')
+      const node = run.route.nodes.find(n => n.id === reach[0].id)!
+      node.kind = 'boss'
+      node.enemies = ['treant', 'slime', 'wolf', 'goblin']
+      c.go(node.id)
+      await sleep(550)
+      const foes = document.querySelectorAll('.battle .foe')
+      const actors = document.querySelectorAll<HTMLImageElement>('.battle .sprite img.big, .battle .portrait img.big')
+      if (actors.length !== 5 || [...actors].some(img => img.naturalWidth !== 28 || img.getBoundingClientRect().width < 24)) {
+        throw new Error('Unexpected character sprites ' + [...actors].map(img => img.naturalWidth))
+      }
+      const bottom = document.querySelector('.battle .end')!.getBoundingClientRect().bottom
+      if (foes.length !== 4 || bottom > innerHeight + 1) throw new Error('Boss layout ' + foes.length + '/' + bottom)
+      report.push('four foes, end bottom=' + Math.round(bottom))
+      run.player.hp = 1
+      for (const m of run.monsters) m.intent = { kind: 'attack', mult: 4 }
+      await click('.battle .end')
+      await waitIdle()
+      await click('.salvage footer .primary')
+      if (!document.querySelector('.salvage footer p')) throw new Error('No loss review')
+      await click('.salvage footer .primary')
+      await waitIdle()
+      const gained = document.querySelectorAll('.result .loot:not(.lost) li').length
+      const lost = document.querySelectorAll('.result .lost li').length
+      if (gained !== 1 || lost !== 2) throw new Error('Bad settlement ' + gained + '/' + lost)
+      await click('.result footer .btn:not(.primary)')
+      await waitIdle()
+      if (!document.querySelector('.smith .actions button:not(:disabled)')) throw new Error('Missing craft shortcut')
+      report.push('kept=1 lost=2 forge=ready')
+      break
+    }
+    if (params.has('effects')) {
+      const run = c.state.value.run!
+      const node = run.route.nodes.find(n => n.id === reach[0].id)!
+      node.enemies = ['slime', 'wolf']
+      c.go(node.id)
+      await sleep(450)
+      const b = run.battle!
+      const ids = ['defend', 'strike', 'heavy_slash', 'lightning', 'armor_pierce', 'thorn_bind', 'magma_slash', 'fireball']
+      for (const m of run.monsters) m.hp = m.maxHp = 500
+      for (const [i, id] of ids.entries()) {
+        if (id === 'fireball') for (const m of run.monsters) m.hp = 1
+        b.hand = [{ id, uid: 8000+i, level: 1 }]
+        b.energy = 3
+        c.state.value = { ...c.state.value }
+        await nextTick()
+        const previous = document.querySelectorAll('.battle-fx i').length
+        document.querySelector<HTMLButtonElement>('.hand .card')!.click()
+        if (c.selecting.value !== null) c.targetEnemy(run.monsters[0].uid)
+        await nextTick()
+        if (document.querySelectorAll('.battle-fx i').length <= previous) throw new Error('No effect ' + id)
+        await sleep(80)
+      }
+      if (run.battle || document.querySelectorAll('.battle-fx i').length < 50) throw new Error('Missing final dissolve')
+      await sleep(1000)
+      if (document.querySelector('.battle-fx i')) throw new Error('Effects leaked')
+      report.push('8 cards, double KO, effects cleaned')
+      break
+    }
+    if (params.has('forecast')) {
+      const node = c.state.value.run!.route.nodes.find(n => n.id === reach[0].id)!
+      node.enemies = mine ? ['bat', 'skeleton'] : ['slime', 'wolf']
+      c.pick(node.id)
+      await nextTick()
+      const go = document.querySelector<HTMLButtonElement>('.sheet-foot .primary')!
+      go.click()
+      go.click()
+      await sleep(120)
+      if (!document.querySelector('.map .hero')) throw new Error('Missing traveler')
+      await sleep(600)
+      const b = c.battle.value!
+      if (c.state.value.run?.steps !== 1 || b.enemies.length !== 2) throw new Error('Unexpected step count')
+      const index = b.hand.findIndex(h => h.targeted && h.playable)
+      document.querySelectorAll<HTMLButtonElement>('.hand button')[index].click()
+      await nextTick()
+      if (getComputedStyle(document.querySelector('.host')!).visibility !== 'hidden') throw new Error('Map over battle')
+      const labels = document.querySelectorAll('.foe .forecast')
+      if (labels.length !== 2 || !document.querySelector('.round-chip strong')) throw new Error('Missing forecasts')
+      const header = document.querySelector('.round-chip')!.getBoundingClientRect()
+      const intent = document.querySelector('.foe .intent')!.getBoundingClientRect()
+      await sleep(350)
+      const end = document.querySelector('.battle .end')!.getBoundingClientRect()
+      if (end.bottom > innerHeight || header.bottom > intent.top + 1) throw new Error('Battle layout ' + [header.bottom, intent.top, end.bottom])
+      report.push('header bottom=' + Math.round(header.bottom) + ' intent top=' + Math.round(intent.top))
+      document.querySelector<HTMLElement>('.foe')!.click()
+      await nextTick()
+      if (c.selecting.value !== null || c.battle.value!.energy >= b.energy) throw new Error('Card not resolved')
+      break
+    }
     c.go(reach[0].id)
     await waitIdle()
     if (measure) {
@@ -135,6 +339,28 @@ async function run(): Promise<void> {
       }
       if (!played) c.endBattleTurn()
       await sleep(30)
+    }
+    if (params.has('apprentice')) {
+      if (!c.state.value.run?.apprenticePelts || !document.querySelector('.hintbar')?.textContent?.includes('狼皮')) throw new Error('Missing first win guidance')
+      const click = async (selector: string) => {
+        const el = document.querySelector<HTMLButtonElement>(selector)
+        if (!el || el.disabled) throw new Error('Missing ' + selector)
+        el.scrollIntoView({ block: 'nearest' })
+        el.click()
+        await nextTick()
+      }
+      await click('[aria-label="回程券"]')
+      await click('.prompt .primary')
+      await waitIdle()
+      if (!document.querySelector('.badges')?.textContent?.includes('师父赠礼')) throw new Error('Missing reward')
+      await click('.result footer .btn:not(.primary)')
+      await waitIdle()
+      await click('.smith .actions .primary')
+      if (document.querySelector('.forge .doing')) await click('.forge .doing')
+      await click('.reveal .primary')
+      if (c.v.equip.helmet?.bp !== 'leather_cap') throw new Error('First craft failed')
+      report.push('first victory, escape, forge, equip')
+      break
     }
   }
 

@@ -7,8 +7,8 @@
 // and drops from monsters.json, skill multipliers from skills.json, and the
 // player's stats from the worn equipment, so crafting still drives every card.
 import { MONSTERS, SKILLS } from './data'
-import { skillMult } from './formulas'
-import { hitMonster, hitPlayer, playerView, tickPlayer } from './combat'
+import { damageBounds, skillMult } from './formulas'
+import { type PlayerView, elementMultiplier, mitigatedDamage, hitMonster, hitPlayer, playerView, tickPlayer } from './combat'
 import type { Ctx } from './ctx'
 import { spawnMonster } from './route'
 import type { BattleCard, BattleState, Intent, Monster, SkillEffect } from './types'
@@ -76,7 +76,7 @@ function cardCost(id: string, traits: Set<string>): number {
 function cardDesc(card: BattleCard, view: ReturnType<typeof playerView>): string {
   const traits = view.traits
   if (card.id === 'strike') {
-    const lines = ['造成 100% 攻击力的物理伤害。']
+    const lines = [`造成 ${Math.round(STRIKE_MULT * 100)}% 攻击力的物理伤害。`]
     if (traits.has('burn_on_hit')) lines.push('炽刃：点燃敌人 3 回合。')
     if (traits.has('knockback')) lines.push('冲击：20% 几率使敌人眩晕 1 回合。')
     return lines.join('\n')
@@ -114,7 +114,7 @@ export function cardView(card: BattleCard, view: ReturnType<typeof playerView>):
     desc: cardDesc(card, view),
     icon: card.id,
     kind: card.id === 'strike' || card.id === 'defend' ? 'basic' : 'skill',
-    targeted: hits === 'one',
+    targeted: card.id !== 'defend' && hits === 'one',
     hits,
   }
 }
@@ -125,10 +125,31 @@ export function cardView(card: BattleCard, view: ReturnType<typeof playerView>):
 // range because the roll inside damageRoll varies ±15%.
 export function intentDamage(def: number, m: Monster, intent: Intent): { min: number; max: number } | null {
   if (intent.kind !== 'attack' && intent.kind !== 'sweep') return null
-  const mult = intent.mult ?? 1
-  const min = Math.max(1, Math.round(m.atk * 0.85 * mult - def * 1.15))
-  const max = Math.max(1, Math.round(m.atk * 1.15 * mult - def * 0.85))
-  return { min, max }
+  return damageBounds(m.atk, def, intent.mult ?? (intent.kind === 'sweep' ? 1.5 : 1))
+}
+
+// Direct attacks only, assuming no dodges. A previous hit can activate last stand.
+export function incomingDamage(view: PlayerView, foes: Monster[], hp: number, block: number) {
+  let min = 0
+  let max = 0
+  for (const foe of foes) {
+    if (foe.stun > 0 || foe.hp <= (foe.burn > 0 ? 3 : 0)) continue
+    const hit = intentDamage(view.stats.def, foe, foe.intent ?? { kind: 'attack' })
+    if (!hit) continue
+    const low = mitigatedDamage(view, hp - Math.max(0, max - block), hit.min)
+    const high = mitigatedDamage(view, hp - Math.max(0, min - block), hit.max)
+    min += low
+    max += high
+  }
+  return { min: Math.max(0, min - block), max: Math.max(0, max - block) }
+}
+
+export function directDamage(view: PlayerView, card: BattleCard, foe: Monster) {
+  const effect = SKILLS[card.id]?.effect
+  if (!effect && card.id !== 'strike') return null
+  const mult = effect ? skillMult(effect.mult, card.level) : STRIKE_MULT
+  const def = effect && 'ignoreDef' in effect && effect.ignoreDef ? 0 : foe.def
+  return damageBounds(view.stats.atk, def, mult * elementMultiplier(view, effect?.element ?? 'physical'))
 }
 
 // What this monster will do in the coming enemy phase. The player sees the
@@ -210,6 +231,8 @@ export function applyCard(c: Ctx, card: BattleCard, target: Monster | null): voi
   const foes = enemiesOf(run)
   const e: SkillEffect | undefined = SKILLS[card.id]?.effect
 
+  const cost = cardCost(card.id, traits)
+  c.emit({ t: 'card', uid: card.uid, id: card.id, target: card.id === 'defend' ? undefined : target?.uid, cost })
   if (card.id === 'defend') {
     const amount = blockGain(view.stats.def)
     b.block += amount
@@ -219,7 +242,6 @@ export function applyCard(c: Ctx, card: BattleCard, target: Monster | null): voi
   }
 
   if (card.id === 'strike') {
-    c.emit({ t: 'card', id: 'strike', target: target?.uid, cost: 1 })
     if (target) {
       hitMonster(c, target, STRIKE_MULT, 'physical')
       if (target.hp > 0 && traits.has('knockback') && c.rng.chance(0.2)) target.stun = Math.max(target.stun, 1)
@@ -229,8 +251,6 @@ export function applyCard(c: Ctx, card: BattleCard, target: Monster | null): voi
   }
 
   if (!e) return
-  const cost = cardCost(card.id, traits)
-  c.emit({ t: 'card', id: card.id, target: target?.uid, cost })
   c.note(`打出 ${SKILLS[card.id]?.name ?? card.id}！`, 'skill')
 
   const mult = skillMult(e.mult, card.level)

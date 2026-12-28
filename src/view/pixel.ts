@@ -1,6 +1,7 @@
 // Turns the pixel data in sprites.ts into canvases for the HTML interface, so
 // the game ships without image assets. This is the only place that draws
 // sprites.
+import { adventurer } from './characters'
 import { HERO, HERO_PAL, mapWidth } from './sprites'
 import type { Palette, PixelRows, SpriteMap } from './sprites'
 
@@ -40,6 +41,7 @@ const ARMOR_DYE: Record<string, [string, string]> = {
 const HELMET_DYE: Record<string, string> = { leather_cap: '#8d3f2a' }
 
 export function heroMap(face: Face, armor: string, helmet: string): SpriteMap {
+  if (face === 'down') return adventurer(armor, helmet)
   const palette: Palette = { ...HERO_PAL }
   const dye = ARMOR_DYE[armor]
   if (dye) {

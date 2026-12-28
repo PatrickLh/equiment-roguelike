@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { MAX_SMITHING_LEVEL } from '../../core/craft'
-import { BLUEPRINTS, SKILLS } from '../../core/data'
+import { SLOT_TYPES, type SlotType } from '../../core/types'
+import { BLUEPRINTS, DUNGEON_LIST, MONSTERS, SKILLS } from '../../core/data'
 import { PAGES_PER_BLUEPRINT, smithXpToNext } from '../../core/formulas'
 import { skillDesc } from '../../core/items'
 import type { Bonuses } from '../../core/items'
@@ -22,6 +23,7 @@ import {
   xpForCraft,
 } from '../../ui/format'
 import { useController } from '../../ui/use'
+import Backdrop from '../Backdrop.vue'
 import CraftModal from '../CraftModal.vue'
 
 const c = useController()
@@ -30,7 +32,19 @@ const result = ref<Item | null>(null)
 
 const smith = computed(() => c.v.smithing)
 const learned = computed(() => c.v.blueprints.map((id) => BLUEPRINTS[id]).filter((b): b is BlueprintDef => !!b))
-const selected = computed(() => learned.value.find((b) => b.id === picked.value) ?? learned.value[0] ?? null)
+const filter = ref<SlotType | ''>('')
+const visible = computed(() => learned.value.filter(bp => !filter.value || bp.slot === filter.value))
+const selected = computed(() => visible.value.find(bp => bp.id === picked.value) ?? visible.value[0] ?? null)
+function sources(id: string): string {
+  return DUNGEON_LIST.flatMap(d => {
+    const names = [...d.monsters.map(m => m.id), d.elite, d.boss]
+      .map(key => MONSTERS[key])
+      .filter(m => m.drops.some(drop => drop.id === id))
+      .map(m => m.name)
+    if (names.length) return [d.name + ' · ' + names.join('、')]
+    return d.floorItems.some(m => m.id === id) ? [d.name] : []
+  }).join(' / ')
+}
 const selectedId = computed(() => selected.value?.id ?? '')
 const needs = computed(() => (selected.value ? materialNeeds(selected.value.cost, c.v.bag) : []))
 const affordable = computed(() => !!selected.value && canAfford(c.v.bag, selected.value.cost))
@@ -94,8 +108,12 @@ function scrap(item: Item): void {
     <div class="cols">
       <aside class="list panel scroll">
         <h3 class="section-title">已学图纸 <em>{{ learned.length }}</em></h3>
+        <select v-if="learned.length > 1" v-model="filter" aria-label="按装备部位筛选">
+          <option value="">全部部位</option>
+          <option v-for="slot in SLOT_TYPES" :key="slot" :value="slot" :disabled="!learned.some(bp => bp.slot === slot)">{{ slotName[slot] }}</option>
+        </select>
         <button
-          v-for="bp in learned"
+          v-for="bp in visible"
           :key="bp.id"
           class="bp"
           :class="{ active: bp.id === selectedId }"
@@ -137,8 +155,21 @@ function scrap(item: Item): void {
             </h2>
             <p class="muted">{{ slotName[selected.slot] }} · {{ tierName(selected.tier) }} · 固有特性「{{ selected.trait.name }}」</p>
           </div>
+          <div class="workshop"><Backdrop kind="forge" /></div>
         </header>
 
+        <h3 class="section-title">材料</h3>
+        <div class="needs">
+          <span v-for="m in needs" :key="m.id" class="chip" :class="{ lack: !m.ok }">
+            <img class="px" :src="m.icon" alt="">{{ m.name }}
+            <b :class="m.ok ? 'good' : 'bad'">{{ m.have }}</b>/{{ m.need }}
+          </span>
+          <span v-if="!needs.length" class="dim small">不需要材料</span>
+        </div>
+
+        <p v-for="m in needs.filter(n => !n.ok)" :key="m.id" class="missing">
+          还缺 {{ m.need - m.have }} 个{{ m.name }} · {{ sources(m.id) || '远征收集' }}
+        </p>
         <div class="facts">
           <section>
             <h3 class="section-title">基础属性</h3>
@@ -171,15 +202,6 @@ function scrap(item: Item): void {
         <p class="rule">
           <img class="px s16" :src="uiIcon('crit')" alt="">每次打造最多 4 条稀有词条；插槽 0 – 6 个，数量随机，词条和技能都能镶。
         </p>
-
-        <h3 class="section-title">材料</h3>
-        <div class="needs">
-          <span v-for="m in needs" :key="m.id" class="chip" :class="{ lack: !m.ok }">
-            <img class="px" :src="m.icon" alt="">{{ m.name }}
-            <b :class="m.ok ? 'good' : 'bad'">{{ m.have }}</b>/{{ m.need }}
-          </span>
-          <span v-if="!needs.length" class="dim small">不需要材料</span>
-        </div>
 
         <div class="actions">
           <span class="xp small">
@@ -282,7 +304,7 @@ function scrap(item: Item): void {
   width: 100%;
   padding: 0.25rem 0.35rem;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 0;
   text-align: left;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
@@ -442,5 +464,38 @@ h2 {
 }
 .bag .section-title {
   margin: 0 0.3rem 0 0;
+}
+select {
+  flex: none;
+  padding: 6px;
+  border: 1px solid var(--line-hi);
+  background: var(--panel-3);
+  color: var(--text);
+  font: inherit;
+}
+.missing { color: var(--gold-hi); font-size: 0.92rem; }
+.actions { background: var(--panel); }
+.bag { max-height: 5rem; overflow: auto; }
+@media (max-width: 620px), (max-height: 480px) {
+  .metric small:last-child, .metric .bar { display: none; }
+  .metric > .px { width: 20px; height: 20px; }
+  .metric { padding: 4px; gap: 4px; }
+  .metric small { font-size: 11px; }
+  .bag { max-height: 3rem; }
+}
+@media (max-width: 620px) {
+  .cols { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .list { flex-direction: row; align-items: center; overflow-x: auto; padding: 4px; }
+  .list > * { flex: none; white-space: nowrap; }
+  .list .section-title { display: none; }
+  .bp { width: auto; min-width: 9rem; }
+  .actions .btn { padding: 0.4rem; font-size: 1rem; }
+  .detail { padding: 0.5rem; }
+}
+.workshop { position: relative; margin-left: auto; flex: 0 0 96px; height: 66px; border: 2px solid #624032; }
+@media (max-width: 1050px) {
+  .workshop { flex-basis: 68px; height: 48px; }
+  .head { flex-wrap: wrap; }
+  .head > div:not(.workshop) { flex: 1 1 9rem; }
 }
 </style>

@@ -11,10 +11,9 @@ import { floorScale } from './formulas'
 import { Rng } from './rng'
 import type { DungeonDef, EventKind, FloorItem, Monster, NodeKind, RouteMap, RouteNode } from './types'
 
-// Total layers of a route: about two nodes of climbing per dungeon floor,
-// plus the boss layer. A forest run is 11 layers, a mine run 13.
+// Two stops per floor including the final boss. Saved routes keep their generated layers.
 export function routeLayers(d: DungeonDef): number {
-  return d.floors * 3 + 1
+  return d.floors * 2
 }
 
 // The dungeon floor a layer's monsters are scaled to, so depth still sharpens
@@ -175,6 +174,8 @@ function rollKinds(rng: Rng, d: DungeonDef, layers: number, counts: number[]): {
       ['cache', 3],
     ] as [EventKind, number][])
   }
+  // Short routes can otherwise roll only campfires.
+  if (events.length && events.every(e => e.event === 'heal')) events[0].event = 'cache'
   // The campfire row right before the boss, and the boss row itself.
   for (const k of kinds) {
     if (k.layer === restLayer) {

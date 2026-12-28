@@ -91,11 +91,16 @@ function house(ctx: Ctx, x: number, base: number, w: number, wallH: number, roof
   for (let bx = x; bx < x + w; bx += 6) ctx.fillRect(bx, top, 1, wallH)
   ctx.fillStyle = roof
   for (let i = 0; i < roofH; i++) {
-    const half = Math.round(((roofH - i) / roofH) * (w / 2 + 3))
-    ctx.fillRect(x + Math.floor(w / 2) - half, top - roofH + i, half * 2, 1)
+    const half = Math.round(((i + 1) / roofH) * (w / 2 + 3))
+    const left = x + Math.floor(w / 2) - half
+    const y = top - roofH + i
+    ctx.fillStyle = i % 3 === 2 ? mix(roof, '#120e22', 0.35) : roof
+    ctx.fillRect(left, y, half * 2, 1)
+    ctx.fillStyle = mix(roof, '#f9b66a', 0.38)
+    ctx.fillRect(left, y, 2, 1)
   }
-  ctx.fillStyle = mix(roof, '#ffffff', 0.16)
-  ctx.fillRect(x + Math.floor(w / 4), top - roofH + 1, Math.ceil(w / 3), 1)
+  ctx.fillStyle = '#1b1323'
+  ctx.fillRect(x - 3, top, w + 6, 2)
   ctx.fillStyle = '#100b0d'
   ctx.fillRect(x + Math.floor(w / 2) - 2, base - 8, 5, 8)
   for (const win of windows) {
@@ -213,6 +218,21 @@ export function villageScene(): Scene {
     }
     ridge((x) => 112 + 9 * Math.sin(x / 41) + 6 * Math.sin(x / 15.3 + 1.2) + 2 * Math.sin(x / 5.3), '#1d1734', '#2c2454')
     ridge((x) => 126 + 5 * Math.sin(x / 27 + 2.1) + 3 * Math.sin(x / 9.7), '#161125', '#221b3c')
+    // A keep overlooking the valley, with amber slit windows.
+    for (const [x,y,width] of [[115,99,14],[124,87,12],[135,96,10],[106,105,9]]) {
+      ctx.fillStyle = '#211c37'
+      ctx.fillRect(x,y,width,136-y)
+      ctx.fillStyle = '#423052'
+      ctx.fillRect(x,y,3,136-y)
+      triangle(ctx,x+Math.floor(width/2),y-15,width+5,16,'#291b38')
+      ctx.fillStyle = '#ffb66c'
+      for(let j=y+3;j<119;j+=7) ctx.fillRect(x+5,j,1,3)
+    }
+    ctx.fillStyle='#30213b'
+    ctx.fillRect(130,63,1,12)
+    ctx.fillStyle='#b84a45'
+    ctx.fillRect(131,64,9,3)
+    ctx.fillRect(137,66,6,2)
     // Ground
     for (let y = horizon; y < h; y++) {
       ctx.fillStyle = mix('#1c261d', '#111a14', (y - horizon) / (h - horizon))
@@ -254,6 +274,21 @@ export function villageScene(): Scene {
     ctx.fillRect(forge.x - 22, forge.y - 3, 5, 3)
     ctx.fillStyle = '#343040'
     ctx.fillRect(forge.x - 24, forge.y - 6, 9, 1)
+    // Stone paving, garden lanterns and timber posts.
+    for(let i=0;i<140;i++) {
+      const y=168+Math.floor(rand()*48)
+      ctx.fillStyle=i%3 ? '#45342c' : '#171920'
+      ctx.fillRect(205+Math.round((rand()-0.5)*(y-146)),y,2+Math.floor(rand()*5),1)
+    }
+    for(const x of [135,181,232,279]) {
+      ctx.fillStyle='#1c1522'
+      ctx.fillRect(x,158,2,21)
+      ctx.fillRect(x-2,156,6,2)
+      ctx.fillRect(x+2,158,4,7)
+      ctx.fillStyle='#ffd16b'
+      ctx.fillRect(x+3,159,2,4)
+      glow(ctx,x+4,161,16,0.44)
+    }
     // Fence
     ctx.fillStyle = '#241c1c'
     for (let x = 44; x < 140; x += 9) ctx.fillRect(x, 174, 2, 8)
@@ -339,6 +374,26 @@ export function forgeScene(): Scene {
     ctx.fillStyle = '#16121c'
     for (const x of [0, 18, 37, 54]) ctx.fillRect(x, 38, 1, 6)
     ctx.fillRect(0, 41, w, 1)
+    // Copper hood, iron bands and hanging smithing tools.
+    for (let y=1;y<15;y++) {
+      const half=4+Math.floor(y*0.55)
+      ctx.fillStyle='#613035'
+      ctx.fillRect(16-half,y,half*2,1)
+      ctx.fillStyle='#a95836'
+      ctx.fillRect(16-half,y,3,1)
+    }
+    ctx.fillStyle='#d78a47'
+    ctx.fillRect(4,14,24,1)
+    ctx.fillStyle='#6e4231'
+    ctx.fillRect(33,6,29,2)
+    for (const x of [35,55,60]) {
+      ctx.fillStyle='#ae6637'
+      ctx.fillRect(x,5,1,13)
+      ctx.fillStyle='#8c8296'
+      ctx.fillRect(x-2,15,5,3)
+      ctx.fillStyle='#e9c999'
+      ctx.fillRect(x-2,15,4,1)
+    }
     // Furnace
     ctx.fillStyle = '#3c3548'
     ctx.fillRect(4, 15, 24, 21)
@@ -374,6 +429,14 @@ export function forgeScene(): Scene {
     ctx.fillRect(38, 27, 18, 4)
     ctx.fillStyle = '#9aa6b6'
     ctx.fillRect(38, 27, 18, 1)
+    ctx.fillStyle='#d9d9e6'
+    ctx.fillRect(35,27,11,1)
+    ctx.fillStyle='#777487'
+    ctx.fillRect(36,28,5,1)
+    ctx.fillStyle='#ff7334'
+    ctx.fillRect(40,26,14,1)
+    ctx.fillStyle='#ffe382'
+    ctx.fillRect(44,26,9,1)
     ctx.fillStyle = '#4d5568'
     ctx.fillRect(38, 30, 18, 1)
   })
@@ -405,4 +468,134 @@ export function forgeScene(): Scene {
       ctx.fillRect(28, 10, 36, 34)
     },
   }
+}
+
+// A fixed horizon leaves the middle of the screen quiet for combat silhouettes.
+// The central 100 columns remain visible even on a tall phone.
+export function expeditionScene(mine: boolean): Scene {
+  const w = 384, h = 216
+  const random = seeded(mine ? 913 : 78)
+  const roll = (limit: number) => Math.floor(random() * limit)
+  const base = layer(w, h, ctx => {
+    function box(x: number, y: number, width: number, height: number, color: string) {
+      ctx.fillStyle = color
+      ctx.fillRect(Math.round(x), Math.round(y), width, height)
+    }
+    for (let y = 0; y < h; y++) {
+      const top = mine ? '#151226' : '#131e39'
+      const light = mine ? '#ae503d' : '#79b9a0'
+      box(0,y,w,1,mix(top, light, Math.min(1,y/139)))
+    }
+    if (!mine) {
+      disc(ctx,211,55,24,'#a3d5c1')
+      disc(ctx,211,55,21,'#e7ecc9')
+      for (let i=0;i<17;i++) box(187+roll(37),39+roll(30),3+roll(9),1,'#c5dec5')
+      for (let i=0;i<3;i++) {
+        for (let x=-8;x<w+16;x+=5+roll(8)) {
+          pine(ctx,x,143,24+roll(40)+i*8+Math.floor(Math.abs(x-192)/5),['#548b85','#34656a','#204553'][i])
+        }
+      }
+      // Moss-covered arch and the steps beyond it.
+      for (let x=-35;x<=35;x++) {
+        const y = 115-Math.floor(Math.sqrt(35*35-x*x))
+        box(192+x,y,1,8,'#25454b')
+        box(192+x,y,1,2+roll(3),'#538363')
+        if (roll(9)===0) box(192+x,y,1,8+roll(13),'#365f4c')
+      }
+      for (const x of [157,221]) for (let y=110;y<149;y+=7) {
+        box(x-2,y,11,7,'#17313c'); box(x-1,y,9,6,'#385654'); box(x-1,y,2,6,'#4e7268')
+      }
+      for (let i=0;i<8;i++) box(180-i*2,123+i*3,24+i*4,1,'#86afa0')
+      for (const side of [-1,1]) for (const offset of [148,83,181,120,60]) {
+        const x=192+side*offset, size=offset>115?23:12
+        const bark=offset>115?'#101d2d':'#193040'
+        for (let y=0;y<155;y++) {
+          const bend=side*(10*Math.sin(y/43)+Math.max(0,40-y)/2)
+          const spread=Math.max(0,y-129)
+          box(x+bend-spread,y,size+spread*2,1,bark)
+          box(x+bend+(side<0?size-2+spread:-spread),y,2,1,'#274451')
+          if (y<70) box(x+bend-side*(70-y),y,size,1,bark)
+        }
+      }
+      for(let i=0;i<400;i++) {
+        const x=roll(w), y=roll(27)+Math.floor(Math.abs(x-192)*0.25)
+        disc(ctx,x,y,4+roll(13),['#112235','#142d38','#1a3940'][roll(3)])
+        if (roll(4)===0) box(x,y,1,14+roll(40),'#18333c')
+      }
+      for(let i=0;i<75;i++) box(roll(w),92+roll(52),14+roll(75),1+roll(3),'#9adfcd18')
+    } else {
+      // Successively nearer roof silhouettes frame the molten opening.
+      for(let i=0;i<3;i++) for(let x=0;x<w;x++) {
+        const y=100-i*27+Math.abs(x-192)*0.27+8*Math.sin(x/13+i)+6*Math.cos(x/6)+roll(3)
+        box(x,0,1,Math.floor(y),['#713746','#442a42','#231d32'][i])
+      }
+      for(let i=0;i<40;i++) {
+        const x=roll(w), y=roll(48), len=10+roll(40)
+        for(let j=0;j<len;j++) box(x+Math.floor(j/5),y+j,Math.ceil((len-j)/5),1,'#231d32')
+      }
+      for (const span of [36,78,144]) {
+        const top=119-Math.floor(span*0.68)
+        for(const side of [-1,1]) {
+          const x=192+side*span
+          box(x-5,top,11,152-top,'#211726'); box(x-3,top,3,152-top,'#583342')
+          for(let i=0;i<25;i++) box(x-side*i-3,top+25-i,7,2,'#301e2a')
+          for(const y of [top+10,132]) box(x-6,y,13,4,'#403248')
+        }
+        box(185-span,top,span*2+14,9,'#291a29'); box(185-span,top+7,span*2+14,2,'#794035')
+      }
+      for(const x of [55,124,173,248,303]) {
+        for(let y=0;y<90;y+=5) {
+          box(x,y,3,4,'#191324'); box(x+1,y+1,1,2,'#684555')
+        }
+        box(x-3,89,9,12,'#291523'); box(x-1,91,5,7,'#ff9b36')
+        box(x,93,3,5,'#ffeb8f'); glow(ctx,x+1,95,24,0.42)
+      }
+      for(let i=0;i<245;i++) box(roll(w),137+roll(13),3+roll(15),1,['#f97836','#ffbc53','#c44324'][roll(3)])
+    }
+    for(let y=145;y<h;y++) {
+      const shade=mix(mine?'#49303a':'#294244','#0e1121',(y-145)/71)
+      box(0,y,w,1,shade)
+      for(let i=0;i<14;i++) box(roll(w),y,3+roll(18),1,i%3?'#10122c40':'#fbda9b12')
+    }
+    if(mine) {
+      for(let y=146;y<h;y++) {
+        const width=6+Math.floor((y-146)*0.63)
+        if ((y-146)%9<3) box(186-width,y,12+width*2,1,'#231925')
+        for(const sign of [-1,1]) {
+          box(190+sign*width,y,4,1,'#141423')
+          box(191+sign*width,y,1,1,'#9a6360')
+        }
+      }
+    }
+    for(const side of [-1,1]) for(let i=0;i<72;i++) {
+      const distance=42+roll(154), x=192+side*distance, y=153+roll(61)
+      const radius=2+roll(3+Math.floor(distance/17))
+      disc(ctx,x,y,radius,mine?'#21192e':'#102632')
+      box(x-radius/2,y-radius,radius,2,mine?'#674153':'#36705a')
+      if (!mine) {
+        for(let j=0;j<6;j++) box(x+roll(10),y-radius-roll(6),1,6,'#1e493c')
+        if(roll(5)===0) { box(x,y-radius-8,2,7,'#88bdac'); box(x-2,y-radius-9,6,3,'#5be1ce') }
+      } else if(roll(5)===0) {
+        const len=8+roll(15)
+        for(let j=0;j<len;j++) {
+          const dx=x+Math.floor(j/4)
+          box(dx,y-j,Math.min(6,len-j),1,'#724aaa')
+          box(dx,y-j,Math.min(2,len-j),1,'#91c5ef')
+        }
+      }
+    }
+  })
+  const motes = Array.from({length:46},()=>({ x:roll(w), y:roll(130), speed:2+roll(6) }))
+  return {w,h,draw(ctx,t) {
+    ctx.drawImage(base,0,0)
+    for (const p of motes) {
+      const x = Math.round(p.x+Math.sin(t+p.y)*4)
+      const y = Math.round(159-(p.y+t*p.speed*(mine?2:0.45))%130)
+      if (Math.cos(t*2+p.x)<-0.3) continue
+      ctx.fillStyle=mine?'#ff742c38':'#94ffbd33'
+      ctx.fillRect(x-1,y-1,3,3)
+      ctx.fillStyle=mine?'#ffcd64':'#caffab'
+      ctx.fillRect(x,y,1,1)
+    }
+  }}
 }
