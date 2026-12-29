@@ -1,3 +1,4 @@
+import { atlasIcon, apprenticeIcon } from './atlas'
 import { actors } from '../view/characters'
 import { inventoryArt } from '../view/inventoryArt'
 // Pixel sprites for the HTML interface, as cached data URLs.
@@ -24,14 +25,20 @@ export function skillIcon(id: string): string {
 }
 
 export function monsterIcon(id: string): string {
+  const art = atlasIcon(id)
+  if (art) return art
   return spriteUrl(actors[id] ?? MONSTERS[enemies[id]?.art ?? id] ?? MONSTERS.slime)
 }
 
 export function itemIcon(kind: 'potion' | 'scroll' | 'blueprint' | 'gold' | 'pages'): string {
+  const art = atlasIcon(kind)
+  if (art) return art
   return spriteUrl(ITEMS[kind] ?? ITEMS.blueprint)
 }
 
 export function materialIcon(id: string): string {
+  const art = atlasIcon(id)
+  if (art) return art
   const m = MATERIALS[id]
   return spriteUrl(inventoryArt[id] ?? materialSprite(m?.shape ?? 'gem', m?.color ?? '#ffffff'))
 }
@@ -41,10 +48,16 @@ export function crownIcon(): string {
 }
 
 export function heroIcon(face: Face, armor: string, helmet: string): string {
+  if (face === 'down') {
+    const art = apprenticeIcon(armor, helmet)
+    if (art) return art
+  }
   return spriteUrl(heroMap(face, armor, helmet))
 }
 
 export function blueprintIcon(bpId: string): string {
+  const art = atlasIcon(bpId)
+  if (art) return art
   const bp = BLUEPRINTS[bpId]
   if (inventoryArt[bpId]) return spriteUrl(inventoryArt[bpId])
   if (!bp) return itemIcon('blueprint')

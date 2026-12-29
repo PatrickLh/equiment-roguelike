@@ -277,7 +277,9 @@ async function run(): Promise<void> {
       if (params.has('preview') && !params.has('result')) return preview()
       const foes = document.querySelectorAll('.battle .foe')
       const actors = document.querySelectorAll<HTMLImageElement>('.battle .sprite img.big, .battle .portrait img.big')
-      if (actors.length !== 5 || [...actors].some(img => img.naturalWidth !== 28 || img.getBoundingClientRect().width < 24)) {
+      const expectedSizes = [160, 80, 112, 96, 96] // treant, slime, wolf, goblin, apprentice
+      if (actors.length !== expectedSizes.length || [...actors].some((img, i) =>
+        img.naturalWidth !== expectedSizes[i] || img.naturalHeight !== expectedSizes[i] || img.getBoundingClientRect().width < 24)) {
         throw new Error('Unexpected character sprites ' + [...actors].map(img => img.naturalWidth))
       }
       const bottom = document.querySelector('.battle .end')!.getBoundingClientRect().bottom

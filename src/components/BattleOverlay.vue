@@ -168,12 +168,14 @@ function moveCard(index: number, step: number) {
           :title="enemyTitle(e)"
           @click="c.targetEnemy(e.uid)"
         >
-          <div v-if="e.intent.kind !== 'idle' || e.intent.label !== '待机'" class="intent" :class="e.intent.kind">
-            <img v-if="intentIcon(e)" class="px s16" :src="intentIcon(e)!" alt="">
-            <b>{{ e.intent.label }}</b>
-            <em v-if="e.intent.damage">{{ e.intent.damage }}</em>
+          <div class="telegraph">
+            <div v-if="e.intent.kind !== 'idle' || e.intent.label !== '待机'" class="intent" :class="e.intent.kind">
+              <img v-if="intentIcon(e)" class="px s16" :src="intentIcon(e)!" alt="">
+              <b>{{ e.intent.label }}</b>
+              <em v-if="e.intent.damage">{{ e.intent.damage }}</em>
+            </div>
+            <strong v-if="forecasts[e.uid]" class="forecast">−{{ forecasts[e.uid].min }}～{{ forecasts[e.uid].max }}</strong>
           </div>
-          <strong v-if="forecasts[e.uid]" class="forecast">−{{ forecasts[e.uid].min }}～{{ forecasts[e.uid].max }}</strong>
           <div class="sprite">
             <img class="px big" :src="e.icon" alt="">
             <div class="pops">
@@ -921,7 +923,9 @@ function moveCard(index: number, step: number) {
 .round-chip { white-space: nowrap; border-radius: 0; }
 .hpbar { position: relative; border-radius: 0; }
 .loss { position: absolute; inset-block: 0; background: repeating-linear-gradient(120deg,#ffcc6f 0 3px,#632c24 3px 6px); }
-.forecast { position: absolute; top: 32%; z-index: 2; color: #ffdc86; background: #1a0e18ee; padding: 2px 5px; pointer-events: none; }
+.telegraph { display:flex; justify-content:center; align-items:center; gap:2px; flex-wrap:wrap; }
+.telegraph:empty { display:none; }
+.forecast { font-size:12px; white-space:nowrap; color: #ffdc86; background: #1a0e18ee; padding: 2px 5px; pointer-events: none; }
 .end.exhausted { outline: 2px solid var(--gold-hi); outline-offset: 2px; }
 @media (max-width: 640px), (max-height: 560px) {
   .stage { padding-top: calc(2.8rem + 25px); }
@@ -1008,7 +1012,7 @@ function moveCard(index: number, step: number) {
   .command-help div { display:flex; justify-content:space-between; border-bottom:1px solid var(--line); padding-bottom:.35rem; }
   .command-help p { font:1.2rem/1.4 var(--display); margin-top:.4rem; min-height:2.8em; }
   .battle .portrait { position:absolute; left:37%; bottom:27%; }
-  .battle .portrait .px.big { width:clamp(76px,8vw,126px); height:auto; filter:drop-shadow(0 6px 3px #10122299); }
+  .battle .portrait .px.big { width:clamp(88px,min(10vw,18vh),156px); height:auto; filter:drop-shadow(0 6px 3px #10122299); }
   .battle .foes { position:absolute; left:50%; bottom:20%; width:48%; padding:0; gap:2vw; }
   .battle .foe { width:min(16vw,15rem); min-width:0; }
   .battle .crowded { gap:.5vw; }
@@ -1113,5 +1117,20 @@ function moveCard(index: number, step: number) {
 @media(prefers-reduced-motion:no-preference) {
   .battle .hand .card.inspected::before { animation:point-in .13s ease-out; }
   @keyframes point-in { from { opacity:.15; translate:-.45rem; } }
+}
+
+.battle .portrait::before {
+  content:""; position:absolute; inset:91% 18% -2%;
+  background:radial-gradient(ellipse,#120e17bc,transparent 72%); pointer-events:none;
+}
+.battle .portrait .big,.battle .sprite .big { transform-origin:50% 98%; }
+@media(min-width:900px) and (min-height:570px) {
+  .battle .foes:not(.crowded) .foe .big { width:min(11vw,18vh); height:auto; }
+  .battle .foes:not(.crowded) .foe.boss .big { width:min(16vw,27vh); }
+  .battle .crowded .foe.boss .big { width:11vw; height:auto; }
+}
+@media(max-width:640px) and (min-height:740px) {
+  .battle .foes:not(.crowded) .foe .big { width:min(23vw,11vh); height:auto; }
+  .battle .foes:not(.crowded) .foe.boss .big { width:min(32vw,15vh); }
 }
 </style>
