@@ -6,7 +6,7 @@ import { SLOT_TYPES } from '../../core/types'
 import type { Item, MaterialDef } from '../../core/types'
 import { dismantleChoices } from '../../core/village'
 import type { DismantleChoice } from '../../core/village'
-import { itemIcon, materialIcon, slotIcon, tileIcon, uiIcon } from '../../ui/icons'
+import { materialIcon, slotIcon, tileIcon, uiIcon } from '../../ui/icons'
 import { blueprintName, materialSources, slotName, socketDesc, socketIcon, socketLabel, socketTag, sortItems, tierName } from '../../ui/format'
 import { useController, view } from '../../ui/use'
 import ItemCard from '../ItemCard.vue'
@@ -90,7 +90,7 @@ const have = (m: MaterialDef): number => c.v.bag[m.id] ?? 0
 </script>
 
 <template>
-  <div class="store">
+  <div class="store" :class="{ vacant: cat === 'gear' ? !selected : cat === 'parts' && !c.v.components.length }">
     <aside class="panel">
       <div class="cats">
         <button v-for="k in cats" :key="k.id" class="cat" :class="{ active: cat === k.id }" @click="cat = k.id">
@@ -145,7 +145,7 @@ const have = (m: MaterialDef): number => c.v.bag[m.id] ?? 0
 
     <section v-if="cat === 'gear' && selected" class="scroll detail">
       <ItemCard v-if="worn" :item="worn" compact class="worn" />
-      <p v-if="worn" class="dim small compare">下方为仓库装备 · 增减值相对当前穿戴</p>
+      <p v-if="worn" class="dim small compare">战力与属性变化均相对当前穿戴</p>
       <ItemCard :item="selected" :compare="worn" sticky>
         <template #actions>
           <button class="btn" :aria-pressed="!!selected.locked" @click="c.setItemLock(selected.uid, !selected.locked)">{{ selected.locked ? '解锁' : '锁定' }}</button>
@@ -175,8 +175,8 @@ const have = (m: MaterialDef): number => c.v.bag[m.id] ?? 0
       </div>
     </section>
 
-    <section v-else class="panel empty">
-      <img class="px s64" :src="cat === 'mats' ? itemIcon('gold') : tileIcon('chest')" alt="">
+    <section v-else-if="cat === 'gear' || (cat === 'parts' && !c.v.components.length)" class="panel empty">
+      <img class="px s64" :src="tileIcon('chest')" alt="">
       <template v-if="cat === 'gear'">
         <p>仓库里还没有装备。</p>
         <p class="muted small">打造、或者从副本活着回来，装备都会放在这里。</p>
@@ -185,10 +185,7 @@ const have = (m: MaterialDef): number => c.v.bag[m.id] ?? 0
         <p>配件盒是空的。</p>
         <p class="muted small">拆解一件装备，可以留下它的一条技能或词条。配件能镶进装备的空插孔：装备与技能 → 选一件装备 → 点「镶嵌」。</p>
       </template>
-      <template v-else>
-        <p>还没有材料。</p>
-        <p class="muted small">去副本里收集吧。每种材料都标了出处。</p>
-      </template>
+
     </section>
   </div>
 </template>
@@ -269,7 +266,14 @@ aside {
 }
 .list {
   display: grid;
-  gap: 0.3rem;
+  gap: 0;
+}
+.list .row {
+  border:0;
+  border-bottom:1px solid var(--line);
+  background:none;
+  box-shadow:none;
+  backdrop-filter:none;
 }
 .row {
   display: flex;
@@ -367,4 +371,38 @@ aside {
     align-content: flex-start;
   }
 }
+
+.store .cat, .store .pill { border-radius:0; background:none; border-color:transparent; }
+.store :is(.cat,.pill).active { --dim:#504a41; color:var(--ink); text-shadow:none; background:var(--selection); border-block:1px solid transparent; }
+@media(min-width:960px) {
+  .store { grid-template-columns: minmax(0,1fr) minmax(22rem,45%); gap:1.5rem; }
+  .store > aside, .store > .detail { padding:1.1rem; }
+  .store .cat { font:1.13rem var(--display); }
+}
+
+@media(min-width:1180px) {
+  .store:has(.detail > .worn) { grid-template-columns:minmax(15rem,30%) minmax(0,1fr); }
+  .store .detail:has(> .worn) {
+    display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-content:start;
+    grid-template-areas:"note note" "equipped candidate"; gap:1rem; align-items:start;
+  }
+  .detail > .compare { grid-area:note; }
+  .detail > .card.worn { grid-area:equipped; }
+  .detail > .card:not(.worn) { grid-area:candidate; }
+  .detail > :is(.picker,.bad) { grid-column:1 / -1; }
+}
+/* A single ledger leaves the rest of the scene visible. */
+.store:not(:has(.detail)) {
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr);
+  max-width:42rem;
+}
+.store.vacant {
+  grid-template-rows:auto auto;
+  align-content:start;
+  gap:0;
+}
+.store.vacant aside { border-bottom:0; }
+.store.vacant .empty { border-top:1px solid var(--line); padding:2rem 1rem; }
+.store.vacant .body { padding:0; }
 </style>

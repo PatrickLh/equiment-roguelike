@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { DUNGEONS } from '../core/data'
-import { heroIcon, monsterIcon } from '../ui/icons'
 import { useController } from '../ui/use'
 import UtilBar from './UtilBar.vue'
 
@@ -15,7 +14,12 @@ const saveLine = computed(() => {
   if (run && run.status === 'active') return `远征进行中：${DUNGEONS[run.dungeon]?.name ?? ''} · 推进 ${run.steps} / ${run.route.layers.length} 站`
   return `铁匠村 · 锻造等级 ${st.village.smithing.level} · 金币 ${st.village.gold}`
 })
-const hero = computed(() => heroIcon('down', c.look.value.armor, c.look.value.helmet))
+
+function move(event: KeyboardEvent, direction: number) {
+  const buttons = Array.from((event.currentTarget as HTMLElement).querySelectorAll('button'))
+  const index = buttons.indexOf(event.target as HTMLButtonElement)
+  buttons[(index + direction + buttons.length) % buttons.length].focus()
+}
 
 // A new game replaces the save, so with one present it takes a second click.
 function newGame(): void {
@@ -30,155 +34,41 @@ function newGame(): void {
 <template>
   <div class="title">
     <section class="intro">
-      <p class="kicker">打造 · 远征 · 带回材料 · 更强的装备</p>
-      <h1 class="logo">余烬与迷雾</h1>
-      <p class="latin">EMBER &amp; MIST</p>
+      <div class="wordmark"><h1 class="logo">余烬与迷雾</h1>
+      <p class="latin">EMBER &amp; MIST</p></div>
 
-      <nav class="menu">
+      <nav class="menu" aria-label="标题菜单" @keydown.up.prevent="move($event,-1)" @keydown.down.prevent="move($event,1)">
         <button v-if="hasSave" class="btn primary lg entry" @click="c.continueGame()">
           <span>继续游戏</span>
-          <small>{{ saveLine }}</small>
         </button>
         <button class="btn lg entry" :class="{ danger: confirming }" @click="newGame">
           <span>{{ confirming ? '再点一次，覆盖现有存档' : '新的游戏' }}</span>
         </button>
         <button v-if="confirming" class="btn ghost" @click="confirming = false">取消</button>
-        <button class="btn lg entry" @click="c.help.value = true"><span>操作说明</span></button>
+        <button class="btn lg entry" @click="c.openSystem('keys')"><span>操作说明</span></button>
       </nav>
     </section>
-    <section class="scene">
-      <img class="px mate left" :src="monsterIcon('slime')" alt="">
-      <div class="halo"><img class="px hero" :src="hero" alt=""></div>
-      <img class="px mate right" :src="monsterIcon('wolf')" alt="">
-    </section>
     <footer class="foot">
-      <span>原型 v0.1 · 自动存档</span>
+      <span v-if="hasSave" class="save-line">{{ saveLine }}</span>
+      <span v-else>自动存档</span>
       <UtilBar />
     </footer>
   </div>
 </template>
 
 <style scoped>
-.title {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-}
-.intro {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.4rem;
-  height: 100%;
-  padding: 3vh 4vw;
-  background: linear-gradient(90deg, rgba(8, 6, 14, 0.82), rgba(8, 6, 14, 0.4) 78%, transparent);
-}
-.kicker {
-  color: var(--muted);
-  font-size: 0.85rem;
-  letter-spacing: 0.18em;
-}
-.logo {
-  color: #f6dfae;
-  font-size: clamp(2.6rem, 7.5vw, 5rem);
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  line-height: 1.15;
-  margin-right: -0.16em;
-  text-shadow:
-    0 0 26px rgba(255, 170, 60, 0.45),
-    0 3px 0 #6b3d10,
-    0 8px 20px rgba(0, 0, 0, 0.6);
-}
-.latin {
-  color: var(--gold);
-  font-size: 0.85rem;
-  letter-spacing: 0.55em;
-}
-.menu {
-  display: grid;
-  gap: 0.55rem;
-  justify-items: start;
-  margin-top: 1.3rem;
-}
-.entry {
-  display: grid;
-  justify-items: start;
-  min-width: 14rem;
-  text-align: left;
-}
-.entry small {
-  font-size: 0.78rem;
-  font-weight: 400;
-  opacity: 0.85;
-}
-
-.scene {
-  position: relative;
-  height: 100%;
-}
-.halo {
-  position: absolute;
-  left: 50%;
-  bottom: 11%;
-  display: grid;
-  place-items: end center;
-  width: 13rem;
-  height: 12rem;
-  transform: translateX(-50%);
-  background: radial-gradient(ellipse at 50% 100%, rgba(255, 150, 60, 0.4), transparent 66%);
-}
-.hero {
-  width: 10rem;
-  height: 10rem;
-  filter: drop-shadow(0 8px 8px rgba(0, 0, 0, 0.55));
-  animation: bob 1.7s ease-in-out infinite;
-}
-.mate {
-  position: absolute;
-  bottom: 10%;
-  width: 4rem;
-  height: 4rem;
-  opacity: 0.92;
-  filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.5));
-}
-.mate.left {
-  left: 13%;
-}
-.mate.right {
-  right: 12%;
-}
-.foot {
-  position: absolute;
-  left: 1rem;
-  right: 1rem;
-  bottom: 0.5rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--dim);
-  font-size: 0.8rem;
-}
-
-@media (max-width: 760px) {
-  .title {
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  }
-  .logo {
-    font-size: clamp(2rem, 9vw, 3rem);
-  }
-  .halo {
-    width: 8rem;
-    height: 8rem;
-  }
-  .hero {
-    width: 6.5rem;
-    height: 6.5rem;
-  }
-  .mate {
-    width: 3rem;
-    height: 3rem;
-  }
-}
+.title { position:absolute; inset:0; background:radial-gradient(ellipse at 50% 40%,transparent 5%,#150c0e45 48%,#080609cf),linear-gradient(#0a060b66,transparent 45%,#0907098a); }
+.intro { height: 100%; display:flex; flex-direction:column; justify-content:space-evenly; align-items:center; padding-bottom:5vh; }
+.wordmark { text-align:center; color:#fff5d9; text-shadow:0 3px 8px #080714,0 0 30px #e5c08880; }
+.logo { font: 400 clamp(2.5rem,min(7.8vw,13vh),9rem)/1.35 var(--display); letter-spacing:.08em; }
+.latin { font: 1rem Georgia,serif; letter-spacing:.58em; padding-left:.58em; }
+.wordmark::after { content:''; display:block; height:1rem; margin:.7rem auto 0; width:80%; background:var(--needle); }
+.menu { display:grid; gap:.35rem; min-width:min(23rem,90vw); }
+.menu .entry { display:grid; gap:.12em; font: 1.18rem var(--font); letter-spacing:.16em; color:var(--text); text-shadow:0 2px 4px black; border:0; border-block:1px solid transparent; background:linear-gradient(90deg,transparent,#090b17a6 24% 76%,transparent); box-shadow:none; }
+.save-line { font:1rem var(--display); }
+.menu .entry:not(.danger):is(:hover,:focus-visible), .menu:not(:has(button:hover,button:focus-visible)) .entry:first-child { color:var(--ink); text-shadow:none; background:linear-gradient(90deg,transparent,#f3eedc 18% 82%,transparent); border-block:1px solid transparent; border-image:linear-gradient(90deg,transparent,#ffe4a3,transparent) 1; }
+.menu .entry.danger { color:#ffc1b5; background:#3f101acc; }
+.foot { position:absolute; inset:auto 3% 2%; display:flex; align-items:center; justify-content:space-between; gap:.6rem; font-size:.85rem; }
+@media(max-width:760px) { .intro { width:100%; justify-content:space-around; gap:0; padding:5vh 0; } .title { background:linear-gradient(#0a0b2288,transparent 50%,#090814bf); } }
+@media(max-height:500px) { .intro { width:100%; flex-direction:row; padding:0; gap:1rem; } .menu { min-width:0; } .logo { font-size:5vw; } .latin { font-size:.7rem; } }
 </style>

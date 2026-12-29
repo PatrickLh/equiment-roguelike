@@ -1,7 +1,7 @@
 @font-face {
-  font-family: "Ember Serif";
-  src: url("/fonts/ember-serif.woff2") format("woff2");
-  font-weight: 500;
+  font-family: "Ember Kai";
+  src: url("/fonts/ember-kai.woff2") format("woff2");
+  font-weight: 400;
   font-display: swap;
 }
 @font-face {
@@ -13,14 +13,14 @@
 
 :root {
   --bg: #0d0b12;
-  --panel: #18202a;
-  --panel-2: #202934;
-  --panel-3: #2d3742;
-  --line: #c5cbd336;
-  --line-hi: #b9c6cf73;
+  --panel: #231e1d;
+  --panel-2: #302927;
+  --panel-3: #403934;
+  --line: #e0dac94a;
+  --line-hi: #e0dac97a;
   --text: #f6f3e9;
-  --muted: #c9cbd1;
-  --dim: #aeb4bd;
+  --muted: #d6cfc4;
+  --dim: #bcb5ad;
   --gold: #e2cfad;
   --gold-hi: #fff1cf;
   --ember: #ff7a2a;
@@ -36,10 +36,15 @@
   --r4: #ffa640;
   --r5: #ff5f6d;
   --radius: 0px;
-  --display: "Ember Serif", "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif;
-  --glass: linear-gradient(105deg, #110e10bd, #211a1b91 65%, #15121680);
-  --corners: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath fill='none' stroke='%23fff2d3' stroke-opacity='.85' d='M.5 10V.5H10M30 .5h9.5V10M.5 30v9.5H10M30 39.5h9.5V30M3 7L7 3M33 3l4 4M3 33l4 4M33 37l4-4'/%3E%3C/svg%3E");
-  --selection: linear-gradient(180deg, #a3eaff63, transparent 19% 78%, #96dcff66), linear-gradient(90deg, #123850d6, #16668ecc 46%, #19354e91);
+  --display: "Ember Kai", "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif;
+  --glass: linear-gradient(110deg,#100d0ed9,#211c1cb8);
+  --corners: url("./art/frame.svg");
+  --crest: url("./art/crest.svg") center / contain no-repeat;
+  --ink: #211c17;
+  --selection: url("./art/paper.svg"), linear-gradient(100deg,#fffde9,#e8e2cfed 78%,#fffce8);
+  --path: linear-gradient(90deg,#faf5df 0%,#ece6d4eb 55%,#ede5d000);
+  --needle: url("./art/needle.svg") center / 100% 100% no-repeat;
+  --pointer: url("./art/pointer.svg") center / contain no-repeat;
   --font: "Ember Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
@@ -210,7 +215,7 @@ img {
   padding: 0.3rem 0.9rem;
   border: 1px solid var(--line-hi);
   border-radius: 0;
-  background: linear-gradient(105deg, #141b28da, #263445ad);
+  background: linear-gradient(105deg,#171313ce,#3a332c8a);
   box-shadow: inset 0 1px #ffffff12;
   color: var(--text);
   font-weight: 600;
@@ -233,11 +238,11 @@ img {
   opacity: 0.42;
 }
 .btn.primary {
-  border-color: #cbe8f5bd;
-  background: linear-gradient(100deg, #284d68e6, #416e87df 60%, #203f57e6);
-  color: #fff;
-  text-shadow: 0 1px 3px #06111e;
-  box-shadow: inset 0 0 9px #b2e4ff30, 0 0 9px #94d7ff21;
+  border-color: #dfd5bb;
+  background: var(--selection);
+  color: var(--ink);
+  text-shadow: none;
+  box-shadow: none;
 }
 .btn.primary:active:not(:disabled) {
   transform: translateY(1px);
@@ -432,10 +437,11 @@ img {
   .village .foot .btn { min-height: 40px; padding-inline: 8px; }
 }
 
-h1, h2, h3, .btn, .section-title, .brand, .tab {
+h1, h2, h3, .section-title {
   font-family: var(--display);
   font-weight: 500;
 }
+.btn { font-family:var(--font); font-weight:400; }
 .btn, .panel, .chip { font-variant-numeric: tabular-nums; }
 .panel { text-shadow: 0 1px 3px #050913; }
 .section-title { font-size: .94rem; }
@@ -446,7 +452,7 @@ button:focus-visible { outline: 2px solid #d5efff; outline-offset: -2px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .village .content > *, .village .places, .title .menu, .help .box, .mixer[open], .smith .detail {
-    animation: menu-in 210ms ease-out;
+    animation: menu-in 160ms ease-out;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -456,4 +462,27 @@ button:focus-visible { outline: 2px solid #d5efff; outline-offset: -2px; }
 
 .btn.sm, .btn small, .section-title em, .card .offset, .battle .btn, .chip {
   font-family: var(--font);
+}
+
+/* Information windows over the illustrated landscape. */
+
+.village:not(.plaza) .panel, .result .box, .salvage .box {
+  backdrop-filter: blur(3px);
+}
+.village :is(.hero,.worn,.gear .detail,.store .detail,.shop > section,.store > aside,.kit,.dungeon) {
+  background: var(--glass);
+  border-block: 1px solid #e3d2a975;
+  box-shadow: 0 8px 24px #080c193b;
+}
+.village :is(.gear,.store) .detail { padding: .75rem; }
+
+.salvage .box, .help .box, .craft .reveal {
+  background:var(--glass);
+  border:8px solid transparent;
+  border-image:var(--corners) 30 / 24px;
+}
+@media(min-width:980px) {
+  #app .salvage { justify-items:end; padding-right:7vw; background:linear-gradient(90deg,#150e0d32,#120d0ce0); }
+  #app .salvage .box { width:min(50vw,46rem); padding:1.6rem; }
+  .salvage .head { padding-bottom:1rem; border-bottom:1px solid #ecd6a673; }
 }

@@ -15,7 +15,7 @@ const width = Number(process.argv[2] ?? 390)
 const height = Number(process.argv[3] ?? 844)
 const query = process.argv[4] ?? 'measure=1'
 const emulate = !query.includes('desktop')
-const URL = `http://localhost:5199/smoke.html?${query.includes('desktop') ? query.replace('desktop', '') : query}`
+const previewUrl = `http://localhost:5199/smoke.html?${query.includes('desktop') ? query.replace('desktop', '') : query}`
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const httpGet = (path) =>
@@ -81,7 +81,13 @@ async function main() {
     width, height, deviceScaleFactor: emulate ? 3 : 1, mobile: emulate,
   })
   if (emulate) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
-  await send('Page.navigate', { url: URL })
+  if (query === 'audit') {
+    const { audit } = await import('./layout-audit.mjs')
+    const errors = await audit(send, sleep)
+    chrome.kill()
+    process.exit(errors ? 1 : 0)
+  }
+  await send('Page.navigate', { url: previewUrl })
 
   if (query === 'scenes') {
     await sleep(1000)
@@ -145,7 +151,7 @@ async function main() {
       if (!facts.text.startsWith('SMOKE-OK') || facts.vp !== width + 'x' + height) {
         throw new Error('Smoke session or viewport check failed')
       }
-      if (query.includes('forge&preview')) {
+      if (query.includes('preview')) {
         const fonts = await send('Runtime.evaluate', {
           expression: `(async () => {
             await document.fonts.ready
@@ -153,12 +159,29 @@ async function main() {
           })()`,
           awaitPromise: true, returnByValue: true,
         })
-        for (const name of ['Ember Serif', 'Ember Sans']) {
+        for (const name of ['Ember Kai', 'Ember Sans']) {
           if (!fonts.result.value.includes(name)) throw new Error('Font not loaded: ' + name)
         }
         console.log('Loaded fonts:', fonts.result.value)
         const shot = await send('Page.captureScreenshot', { format: 'png' })
-        writeFileSync(query.includes('square') ? 'docs/village-preview.png' : 'docs/smithy-preview.png', Buffer.from(shot.data, 'base64'))
+        if (query.includes('result')) {
+          const icons = await send('Runtime.evaluate', {
+            expression: `Array.from(document.querySelectorAll('.result img'), img => {
+              const r = img.getBoundingClientRect()
+              return [img.parentElement.className, img.naturalWidth, r.width, r.height]
+            })`, returnByValue: true,
+          })
+          console.log(icons.result.value)
+        }
+        const params = new URL(previewUrl).searchParams
+        const scene = params.has('mix') ? 'audio'
+          : params.has('result') ? (params.has('bosscheck') ? 'defeat' : 'result')
+          : params.has('square') ? 'village'
+          : params.has('forecast') ? 'battle'
+          : params.has('bosscheck') ? 'boss'
+          : ['depart', 'gear', 'store', 'shop', 'title', 'route'].find(name => params.has(name)) ?? 'smithy'
+        const size = emulate ? '-mobile' : ''
+        writeFileSync(`${process.env.PREVIEW_DIR || 'docs'}/${scene}${size}-preview.png`, Buffer.from(shot.data, 'base64'))
       }
       break
     }

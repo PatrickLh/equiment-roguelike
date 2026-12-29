@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { routeLayers } from '../../core/route'
 import { BLUEPRINTS, DUNGEON_LIST, MONSTERS, SKILLS } from '../../core/data'
 import { MAX_ACTIVE_SKILLS, POTION_CAP, SCROLL_CAP } from '../../core/formulas'
@@ -9,6 +9,9 @@ import { blueprintIcon, crownIcon, itemIcon, materialIcon, monsterIcon, skillIco
 import { STAT_NAMES, blueprintName, dungeonMaterials, dungeonMonsters, statIcon, tierName } from '../../ui/format'
 import { useController } from '../../ui/use'
 
+const destination = ref(0)
+const page = ref(0)
+const pages = ['整备', '敌情', '材料', '图纸']
 const c = useController()
 const { tab, busy } = c
 
@@ -72,59 +75,30 @@ const cards = computed(() =>
 </script>
 
 <template>
-  <div class="depart scroll">
-    <div class="kit panel">
-      <span class="dim small">出发前的行囊</span>
-      <button v-for="k in kit" :key="k.label" class="chip" @click="tab = k.go">
-        <img v-if="k.icon" class="px" :src="k.icon" alt="">{{ k.label }}
-        <b :class="k.have ? 'gold' : 'bad'">{{ k.have }}</b>/{{ k.max }}
+  <div class="depart" :data-theme="cards[destination].d.id">
+    <nav class="routes" aria-label="远征目的地">
+      <button v-for="(k, i) in cards" :key="k.d.id" :aria-pressed="i === destination"
+        @click="destination = i; page = 0">
+        <img class="px s24" :src="tileIcon(k.unlocked ? 'portal0' : 'door')" alt="">
+        {{ k.d.name }} <small>{{ routeLayers(k.d) }} 站</small>
       </button>
-      <span class="dim small">点一下可以跳去补充</span>
-    </div>
-
-    <div class="kit deck panel">
-      <span class="dim small">本次远征的牌库</span>
-      <span v-for="d in deck" :key="d.label" class="chip static">
-        <img class="px" :src="d.icon" alt="">{{ d.label }}
-        <b class="gold">×{{ d.count }}</b>
-      </span>
-      <span class="dim small">遭遇敌人时抽牌战斗：每回合 3 能量、手牌 5 张；沿节点一路向上，击败最上层的 Boss 即通关</span>
-    </div>
-
-    <article v-for="k in cards" :key="k.d.id" class="dungeon panel" :data-theme="k.d.id" :class="{ locked: !k.unlocked }">
-      <header>
-        <span class="gate" :class="{ shut: !k.unlocked }">
-          <img class="px" :src="tileIcon(k.unlocked ? 'portal0' : 'door')" alt="">
-        </span>
-        <div class="title">
-          <h2>
-            {{ k.d.name }}
-            <em class="tag">{{ tierName(k.d.tier) }} · {{ routeLayers(k.d) }} 站</em>
-            <em v-if="k.cleared" class="tag done">已通关</em>
-            <em v-if="k.bossSlain" class="tag boss">Boss 已击败</em>
-          </h2>
-          <p class="muted">{{ k.d.desc }}</p>
-          <div class="summit">
-            <img class="px s32" :src="monsterIcon(k.boss.id)" alt="">
-            <b>首领 · {{ k.boss.name }}</b>
-            <span v-if="k.unlocked">未学图纸 {{ k.unknown }} / {{ k.blueprints.length }}</span>
+    </nav>
+    <article v-for="(k,i) in cards" v-show="destination === i" :key="k.d.id" class="dungeon">
+      <div class="vista">
+        <div class="summary">
+          <h2>{{ k.d.name }} <em class="tag">{{ tierName(k.d.tier) }} · {{ routeLayers(k.d) }} 站</em></h2>
+          <p>{{ k.d.desc }}</p>
+          <div class="summit"><img class="px s32" :src="monsterIcon(k.boss.id)" alt="">
+            首领 · {{ k.boss.name }} <span v-if="k.bossSlain">已击败</span>
           </div>
-          <p v-if="k.unlocked" class="reward" :class="{ claimed: k.cleared }">
-            <img class="px s20" :src="itemIcon('blueprint')" alt="">
-            <template v-if="k.cleared">首通奖励已领取<template v-if="k.nextName">，「{{ k.nextName }}」已解锁</template></template>
-            <template v-else>
-              首通奖励：<span v-for="b in k.first" :key="b.name" class="prize"><img class="px s20" :src="b.icon" alt="">{{ b.name }}</span>二选一
-              <i>·</i>另得 {{ k.d.clearGold }} 金币<template v-if="k.nextName">，并解锁「{{ k.nextName }}」</template>
-            </template>
-          </p>
         </div>
-        <button class="btn primary lg go" :disabled="!k.unlocked || busy" @click="c.enterDungeon(k.d.id)">
-          <img class="px s24" :src="tileIcon('portal0')" alt="">{{ k.unlocked ? '进入' : '未解锁' }}
-        </button>
-      </header>
-
-      <div v-if="k.unlocked" class="facts">
-        <section>
+      </div>
+      <div class="brief">
+        <nav v-if="k.unlocked" class="pages" aria-label="远征情报">
+          <button v-for="(name,j) in pages" :key="name" :aria-pressed="page === j" @click="page = j">{{ name }}</button>
+        </nav>
+        <div v-if="k.unlocked" :key="page" class="facts scroll">
+        <section v-if="page === 0">
           <h3 class="section-title">出发评估 · {{ k.rec.every(r => r.ok) ? '达到推荐' : '建议补强' }}</h3>
           <ul class="rec">
             <li v-for="r in k.rec" :key="r.label">
@@ -132,10 +106,29 @@ const cards = computed(() =>
               <b :class="r.ok ? 'good' : 'bad'">{{ r.have }} / {{ r.need }}</b><small>{{ r.ok ? '达标' : '还差 ' + (r.need - r.have) }}</small>
             </li>
           </ul>
-          <p class="hint">当前值 / 推荐值，未达标也可进入。通关需要击败最上层的 Boss。</p>
+          <p class="hint">当前值 / 推荐值 · 未达标也可进入</p>
+    <div class="kit panel">
+      <span class="dim small">行囊</span>
+      <button v-for="k in kit" :key="k.label" class="chip" @click="tab = k.go">
+        <img v-if="k.icon" class="px" :src="k.icon" alt="">{{ k.label }}
+        <b :class="k.have ? 'gold' : 'bad'">{{ k.have }}</b>/{{ k.max }}
+      </button>
+
+    </div>
+
+    <div class="kit deck panel">
+      <span class="dim small">牌库</span>
+      <span v-for="d in deck" :key="d.label" class="chip static">
+        <img class="px" :src="d.icon" alt="">{{ d.label }}
+        <b class="gold">×{{ d.count }}</b>
+      </span>
+      <span class="dim small">每回合 3 能量 · 抽取 5 张手牌</span>
+    </div>
+
+
         </section>
 
-        <section>
+        <section v-if="page === 1">
           <h3 class="section-title">怪物</h3>
           <ul class="cast">
             <li v-for="m in k.monsters" :key="m.name">
@@ -148,7 +141,7 @@ const cards = computed(() =>
           </ul>
         </section>
 
-        <section>
+        <section v-if="page === 2">
           <h3 class="section-title">产出材料</h3>
           <ul class="loot">
             <li v-for="m in k.materials" :key="m.name">
@@ -157,7 +150,7 @@ const cards = computed(() =>
           </ul>
         </section>
 
-        <section>
+        <section v-if="page === 3">
           <h3 class="section-title">图纸</h3>
           <ul class="bps">
             <li v-for="b in k.blueprints" :key="b.name" :class="{ boss: b.boss }">
@@ -167,245 +160,83 @@ const cards = computed(() =>
             </li>
           </ul>
         </section>
-      </div>
 
-      <p v-else class="shut-note">
-        <img class="px s24" :src="tileIcon('door')" alt="">通关「{{ k.prevName }}」后解锁。浓雾后面隐约传来更深的轰鸣。
-      </p>
+          <p v-if="page === 3" class="hint">未学图纸 {{ k.unknown }} / {{ k.blueprints.length }}</p>
+          <p v-if="page === 0 || page === 3" class="reward" :class="{ claimed: k.cleared }">
+            <img class="px s20" :src="itemIcon('blueprint')" alt="">
+            <template v-if="k.cleared">首通奖励已领取<template v-if="k.nextName">，「{{ k.nextName }}」已解锁</template></template>
+            <template v-else>
+              首通奖励：<span v-for="b in k.first" :key="b.name" class="prize"><img class="px s20" :src="b.icon" alt="">{{ b.name }}</span>二选一
+              <i>·</i>另得 {{ k.d.clearGold }} 金币<template v-if="k.nextName">，并解锁「{{ k.nextName }}」</template>
+            </template>
+          </p>
+
+        </div>
+        <p v-else class="locked">通关「{{ k.prevName }}」后解锁。</p>
+        <button class="btn primary lg go" :disabled="!k.unlocked || busy" @click="c.enterDungeon(k.d.id)">
+          {{ k.unlocked ? '启程' : '未解锁' }}
+        </button>
+      </div>
     </article>
   </div>
 </template>
-
 <style scoped>
-.depart {
-  display: grid;
-  align-content: start;
-  gap: 0.55rem;
-  height: 100%;
-  min-height: 0;
-  padding-right: 0.2rem;
+.depart { height:100%; display:grid; grid-template-rows:auto minmax(0,1fr); gap:1rem; }
+.routes,.pages,.routes button,.kit,.summit,.rec li,.loot li,.bps li,.cast li,.prize { display:flex; align-items:center; gap:.55rem; }
+.routes button { padding:.65rem 1rem; font:1.18rem var(--display); color:#d8dbe0; }
+.routes small,.hint,.bps small { font:.86rem/1.6 var(--font); color:var(--muted); }
+.dungeon { min-height:0; min-width:0; display:grid; grid-template-columns:minmax(0,1.25fr) minmax(24rem,1fr); background:#080f1ade; }
+.vista { display:flex; align-items:end; padding:clamp(1rem,3vw,4rem); background:linear-gradient(transparent 35%,#07111cef),url('../../art/world.png') 50% bottom / auto 202% no-repeat; }
+[data-theme="old_mine"] .vista { filter:grayscale(.85); background:radial-gradient(ellipse at 50% 35%,#756553,#111725 75%); }
+.summary h2 { font:500 clamp(1.8rem,3vw,3.5rem) var(--display); letter-spacing:.12em; }
+.summary .tag { letter-spacing:0; font:1rem var(--font); color:var(--gold-hi); padding:.1rem .45rem; }
+.summary p { margin:.75rem 0; line-height:1.8; }
+.summit,.reward,.section-title { color:var(--gold-hi); }
+.brief { min-height:0; min-width:0; display:grid; grid-template-rows:auto minmax(0,1fr) auto; padding:clamp(.65rem,2vw,2.2rem); gap:1rem; }
+.pages { gap:0; }
+.pages button { flex:1; padding:.65rem 0; font:1.15rem var(--display); }
+button[aria-pressed] { border-block:1px solid transparent; }
+button[aria-pressed=true],button[aria-pressed]:hover { background:var(--selection); --muted:#504a41; border-color:transparent; color:var(--ink); text-shadow:none; }
+.facts { min-width:0; line-height:1.65; }
+.facts .section-title { font:1.18rem var(--display); margin-bottom:.8rem; }
+.rec li,.bps li,.loot li,.cast li { padding:.45rem 0; border-bottom:1px solid #fff2; }
+.rec b,.bps em { margin-left:auto; }
+.rec small { width:4rem; text-align:right; }
+.kit.panel { flex-wrap:wrap; padding:0; border:0; background:none; margin-top:1rem; box-shadow:none; gap:.35rem; }
+.kit .chip { background:none; padding:.25rem; border-color:#fff2; }
+.kit .chip img { width:1.2rem; height:1.2rem; }
+.deck > span:last-child { width:100%; }
+.hint { margin:.45rem 0; }
+.portrait,.tile { position:relative; width:2.4rem; height:2.4rem; }
+.portrait img { width:100%; }
+.crown { position:absolute; top:-.1rem; right:0; width:1rem; }
+.bps small { display:block; }
+.reward { margin-top:1rem; padding-top:.75rem; border-top:1px solid #e3cf9955; font-size:.93rem; }
+.prize { display:inline-flex; vertical-align:middle; gap:.2rem; }
+.go { grid-row:3; }
+.locked { align-self:center; grid-row:2; text-align:center; }
+@media(max-width:760px) {
+  .depart { gap:.4rem; }
+  .routes button { flex:1; justify-content:center; font-size:1rem; padding:.45rem 0; }
+  .dungeon { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
+  .vista { padding:.8rem 1rem; background-image:linear-gradient(90deg,#070f1fde,#0c162686),url('../../art/world.png'); background-size:cover,100% auto; background-position:center,center 78%; }
+  .summary h2 { font-size:1.6rem; }
+  .summary p { margin:.2rem 0; font-size:.85rem; line-height:1.4; }
+  .brief { gap:.45rem; }
+  .kit.panel { margin-top:.55rem; }
+  .rec li { padding:.25rem 0; }
 }
-.kit {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.3rem 0.6rem;
+@media(max-height:500px) {
+  .depart,.brief { gap:.25rem; }
+  .brief,.routes button,.pages button { padding:.35rem; }
+  .summary p { margin:.25rem 0; }
 }
-.kit > span {
-  flex: none;
-  white-space: nowrap;
-}
-.kit .chip:hover {
-  border-color: var(--gold);
-}
-.kit .chip.static {
-  cursor: default;
-}
-.kit .chip.static:hover {
-  border-color: var(--line);
-}
-.dungeon {
-  display: grid;
-  gap: 0.6rem;
-  padding: 0.7rem 0.8rem;
-}
-.dungeon.locked {
-  opacity: 0.8;
-}
-header {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.8rem;
-}
-.gate {
-  display: grid;
-  place-items: center;
-  width: 3.8rem;
-  height: 3.8rem;
-  border: 1px solid var(--line-hi);
-  border-radius: 0;
-  background: radial-gradient(circle at 50% 50%, #2a3550, #15121f);
-}
-.gate.shut {
-  background: radial-gradient(circle at 50% 50%, #2a2230, #15121f);
-  filter: saturate(0.4);
-}
-.gate .px {
-  width: 3.1rem;
-  height: 3.1rem;
-}
-h2 {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.4em;
-  font-size: 1.2rem;
-  line-height: 1.3;
-}
-.reward {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35em;
-  margin-top: 0.15rem;
-  color: var(--gold-hi);
-  font-size: 0.86rem;
-}
-.reward.claimed {
-  color: var(--dim);
-}
-.prize {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.15em;
-  font-weight: 700;
-}
-.prize + .prize::before {
-  content: '/';
-  margin-right: 0.25em;
-  color: var(--muted);
-  font-weight: 400;
-}
-.reward i {
-  color: var(--dim);
-  font-style: normal;
-}
-.go {
-  min-width: 7.5rem;
-}
-.facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-  gap: 0.6rem 1.2rem;
-}
-.hint {
-  margin-top: 0.25rem;
-  color: var(--dim);
-  font-size: 0.78rem;
-}
-.rec {
-  display: grid;
-  gap: 0.15rem;
-}
-.rec li {
-  display: flex;
-  align-items: center;
-  gap: 0.4em;
-}
-.rec b {
-  margin-left: auto;
-}
-.rec small {
-  color: var(--dim);
-  font-size: 0.8rem;
-}
-.cast {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(7.6rem, 1fr));
-  gap: 0.3rem 0.6rem;
-}
-.cast li {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-width: 0;
-}
-.portrait {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 2rem;
-  height: 2rem;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: radial-gradient(circle at 50% 30%, #2c2542, #16121f);
-}
-.portrait.elite {
-  border-color: #b88a3a;
-}
-.portrait.boss {
-  border-color: #a03040;
-  box-shadow: 0 0 10px rgba(255, 95, 109, 0.35);
-}
-.portrait .px {
-  width: 1.6rem;
-  height: 1.6rem;
-}
-.crown {
-  position: absolute;
-  top: -0.4rem;
-  left: 50%;
-  transform: translateX(-50%);
-}
-.crown .px {
-  width: 0.8rem;
-  height: 0.8rem;
-}
-.cast small,
-.loot small {
-  color: var(--muted);
-  font-size: 0.84rem;
-}
-.loot {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(6.6rem, 1fr));
-  gap: 0.25rem 0.5rem;
-}
-.loot li {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-width: 0;
-}
-.small {
-  width: 1.8rem;
-  height: 1.8rem;
-}
-.small :deep(.px) {
-  width: 1.4rem;
-  height: 1.4rem;
-}
-.bps {
-  display: grid;
-  gap: 0.2rem;
-  font-size: 0.9rem;
-}
-.bps li {
-  display: flex;
-  align-items: center;
-  gap: 0.4em;
-}
-.bps span {
-  display: grid;
-}
-.bps small {
-  color: var(--dim);
-  font-size: 0.74rem;
-}
-.bps .tag {
-  margin-left: auto;
-}
-.bps .boss {
-  color: #ff9aa2;
-}
-.shut-note {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--muted);
-}
-.dungeon { --accent: #81c6a0; border-top: 3px solid var(--accent); }
-.dungeon[data-theme="old_mine"] { --accent: #ef9659; }
-.summit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--accent); }
-.summit span { color: var(--text); font-size: 0.9rem; }
-.hint { color: var(--muted); }
-@media (max-width: 620px) {
-  .depart { grid-template-columns: minmax(0, 1fr); }
-  header { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-  .gate { display: none; }
-  .go { min-height: 44px; }
+@media(prefers-reduced-motion:no-preference) { .facts,.summary { animation:menu-in .2s ease-out; } }
+.bps,.loot,.cast { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); column-gap:.8rem; }
+.bps li { flex-wrap:wrap; }
+@media(min-width:761px) and (max-height:680px) {
+  .brief { padding:.75rem; gap:.5rem; }
+  .rec li,.bps li,.loot li,.cast li { padding:.25rem 0; }
+  .kit.panel,.reward { margin-top:.5rem; }
 }
 </style>

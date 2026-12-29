@@ -27,7 +27,6 @@ const head = computed(() => {
     title: TITLES[r.outcome],
     tone: TONES[r.outcome],
     medal: r.outcome === 'cleared' ? crownIcon() : r.outcome === 'escaped' ? itemIcon('scroll') : uiIcon('heart'),
-    line: `${d?.name ?? ''} · 推进 ${r.steps} / ${r.total} 站 · 击杀 ${r.kills} · 等级 ${r.level}`,
     boss: r.bossKilled,
     gold: r.outcome === 'cleared' ? (d?.clearGold ?? 0) : 0,
     unlocked: r.firstClear && next ? next.name : '',
@@ -56,10 +55,10 @@ const lootKey = (r: RunResult, list: 'gained' | 'lost', i: number): string => `$
   <div v-if="result && head" class="result" :class="head.tone">
     <div class="panel box scroll">
       <header class="head">
-        <div class="stage"><img class="px" :src="hero" alt="" :class="{ fallen: result.outcome === 'dead' }"></div>
+
         <div class="titles">
           <h1><img class="px s32" :src="head.medal" alt="">{{ head.title }}</h1>
-          <p class="muted">{{ head.line }}</p>
+
           <p class="badges">
             <em v-if="result.apprenticePelts" class="tag done">师父赠礼 · 狼皮 ×{{ result.apprenticePelts }} 已存入村庄</em>
             <em v-if="result.firstClear" class="tag">首次通关</em>
@@ -71,25 +70,38 @@ const lootKey = (r: RunResult, list: 'gained' | 'lost', i: number): string => `$
       </header>
 
       <div class="cols">
-        <section>
-          <h3 class="section-title">{{ result.outcome === 'dead' ? '抢救成功' : '带回村庄' }} · {{ result.gained.length }} 项</h3>
-          <p v-if="!result.gained.length" class="dim small">两手空空。</p>
-          <ul class="loot">
-            <li v-for="(e, i) in result.gained" :key="lootKey(result, 'gained', i)">
-              <span class="tile plain small"><img class="px" :src="lootIcon(e)" alt=""></span>
-              <span>{{ lootName(e) }} <b>×{{ e.qty }}</b></span>
-            </li>
-          </ul>
+        <section class="summary">
+          <h3 class="section-title">远征记录</h3>
+          <div class="expedition">
+            <div class="result-portrait"><img class="px" :src="hero" alt="" :class="{ fallen: result.outcome === 'dead' }"></div>
+            <span>{{ DUNGEONS[result.dungeon]?.name }} · Lv. {{ result.level }}</span>
+          </div>
+          <dl>
+            <div><dt>推进站数</dt><dd>{{ result.steps }} / {{ result.total }}</dd></div>
+            <div><dt>击杀敌人</dt><dd>{{ result.kills }}</dd></div>
+          </dl>
         </section>
-        <section v-if="result.lost.length">
-          <h3 class="section-title"><span class="bad">已丢失 · {{ result.lost.length }} 项</span></h3>
-          <ul class="loot lost">
-            <li v-for="(e, i) in result.lost" :key="lootKey(result, 'lost', i)">
-              <span class="tile plain small"><img class="px" :src="lootIcon(e)" alt=""></span>
-              <span>{{ lootName(e) }} <b>×{{ e.qty }}</b></span>
-            </li>
-          </ul>
-        </section>
+        <div class="ledger">
+          <section>
+            <h3 class="section-title">{{ result.outcome === 'dead' ? '抢救成功' : '带回村庄' }} · {{ result.gained.length }} 项</h3>
+            <p v-if="!result.gained.length" class="dim small">两手空空。</p>
+            <ul class="loot">
+              <li v-for="(e, i) in result.gained" :key="lootKey(result, 'gained', i)">
+                <span class="tile plain small"><img class="px" :src="lootIcon(e)" alt=""></span>
+                <span>{{ lootName(e) }}</span><b>×{{ e.qty }}</b>
+              </li>
+            </ul>
+          </section>
+          <section v-if="result.lost.length">
+            <h3 class="section-title"><span class="bad">已丢失 · {{ result.lost.length }} 项</span></h3>
+            <ul class="loot lost">
+              <li v-for="(e, i) in result.lost" :key="lootKey(result, 'lost', i)">
+                <span class="tile plain small"><img class="px" :src="lootIcon(e)" alt=""></span>
+                <span>{{ lootName(e) }}</span><b>×{{ e.qty }}</b>
+              </li>
+            </ul>
+          </section>
+        </div>
       </div>
 
       <section v-if="choices.length" class="pick">
@@ -125,121 +137,35 @@ const lootKey = (r: RunResult, list: 'gained' | 'lost', i: number): string => `$
   place-items: center;
   padding: 1rem;
 }
-.result.gold {
-  background: radial-gradient(ellipse at 50% 50%, rgba(224, 180, 92, 0.22), rgba(8, 6, 14, 0.72) 75%);
+
+.result { background:#100d0c70; backdrop-filter:blur(6px); }
+.result .box {
+  width:min(82vw,74rem); max-height:calc(100dvh - 2rem); padding:clamp(1rem,3vh,2.4rem) 4%;
+  display:grid; gap:1.25rem; border:1px solid var(--line-hi);
+  background:radial-gradient(circle at top left,transparent 6%,#dbccad22 6.1%,transparent 6.3% 8%,#dbccad22 8.1%,transparent 8.3%),
+    radial-gradient(circle at bottom right,transparent 8%,#dbccad22 8.1%,transparent 8.3% 10%,#dbccad22 10.1%,transparent 10.3%),#181515cf;
+  color:var(--text); font-variant-numeric:tabular-nums;
 }
-.result.light {
-  background: radial-gradient(ellipse at 50% 50%, rgba(190, 210, 255, 0.16), rgba(8, 6, 14, 0.72) 75%);
-}
-.result.red {
-  background: radial-gradient(ellipse at 50% 50%, rgba(120, 20, 30, 0.3), rgba(8, 6, 14, 0.78) 75%);
-}
-.box {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
-  gap: 0.8rem;
-  width: min(44rem, 100%);
-  max-height: 100%;
-  padding: 1rem 1.2rem;
-  animation: rise-in 0.4s ease-out;
-}
-.gold .box {
-  border-color: #8a6a2a;
-  box-shadow: 0 0 40px rgba(224, 180, 92, 0.2), 0 10px 28px rgba(0, 0, 0, 0.35);
-}
-.red .box {
-  border-color: #5a2a33;
-}
-.head {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-.stage {
-  display: grid;
-  place-items: end center;
-  flex: none;
-  width: 6rem;
-  height: 6rem;
-  overflow: hidden;
-  border: 1px solid var(--line-hi);
-  border-radius: 12px;
-  background: radial-gradient(ellipse at 50% 100%, rgba(255, 150, 60, 0.35), transparent 68%), #15121f;
-}
-.stage .px {
-  width: 5.2rem;
-  height: 5.2rem;
-  animation: bob 1.8s ease-in-out infinite;
-}
-.stage .fallen {
-  margin-bottom: 1.6rem;
-  transform: rotate(90deg);
-  filter: grayscale(0.8);
-  animation: none;
-}
-h1 {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 1.8rem;
-  font-weight: 800;
-  letter-spacing: 0.2em;
-  line-height: 1.2;
-}
-.gold h1 {
-  color: var(--gold-hi);
-  text-shadow: 0 0 18px rgba(224, 180, 92, 0.45);
-}
-.light h1 {
-  color: #dfe8ff;
-}
-.red h1 {
-  color: #ff8a92;
-}
-.badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-  margin-top: 0.25rem;
-}
-.cols {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-  gap: 0.6rem 1.2rem;
-  min-height: 0;
-  overflow: auto;
-}
-.loot {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
-  align-content: start;
-  gap: 0.25rem 0.6rem;
-  font-size: 0.9rem;
-}
-.loot li {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-.loot b {
-  color: var(--gold);
-}
-.small {
-  width: 2rem;
-  height: 2rem;
-}
-.lost {
-  opacity: 0.55;
-}
-.lost b {
-  color: var(--bad);
-}
-.pick {
-  padding: 0.6rem;
-  border: 1px dashed #b88a3a;
-  border-radius: 8px;
-  background: rgba(224, 180, 92, 0.05);
-}
+.head,.badges,h1 { display:flex; align-items:center; justify-content:center; gap:.6rem; flex-wrap:wrap; }
+h1 { font:500 2rem/1.35 var(--display); letter-spacing:.15em; }
+h1 img { width:1.8rem; height:1.8rem; }
+.titles::after { content:''; display:block; margin:.35rem auto 0; width:min(19rem,60vw); height:.85rem; background:var(--needle); }
+.badges:not(:empty) { margin-top:.5rem; }
+.cols { display:grid; grid-template-columns:1fr 1fr; gap:5%; min-width:0; }
+.summary,.ledger { min-width:0; }
+.ledger { display:grid; align-content:start; gap:1rem; }
+.section-title { border-bottom:1px solid var(--line-hi); padding-bottom:.45rem; margin-bottom:.6rem; font:1.15rem/1.5 var(--display); }
+.section-title::before { content:'◇'; color:var(--gold); }
+.expedition,.summary dl div { display:flex; align-items:center; gap:1rem; }
+.result-portrait { display:grid; place-items:center; width:5.4rem; height:5.4rem; flex:none; }
+.result-portrait > .px { width:5.2rem; height:5.2rem; }
+.result-portrait > .fallen { transform:rotate(90deg); filter:grayscale(.8); }
+.summary dl div { justify-content:space-between; margin-top:.65rem; padding:.45rem 1.4rem; background:#d6d1c531; clip-path:polygon(3% 0,97% 0,100% 50%,97% 100%,3% 100%,0 50%); }
+.summary dd { font-size:1.25rem; }
+.loot li { display:grid; grid-template-columns:auto 1fr minmax(4rem,auto); align-items:center; gap:.55rem; border-bottom:1px solid var(--line); padding:.15rem 0; }
+.loot b { padding:.35rem .5rem; border-left:1px solid var(--line); text-align:right; font-weight:400; }
+.loot .tile.small { width:2rem; height:2rem; }
+.lost b { color:var(--bad); }
 .picks {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
@@ -279,10 +205,16 @@ footer {
   border-top: 1px solid var(--line);
 }
 footer { flex-wrap: wrap; }
-.box { max-height: calc(100dvh - 2rem); grid-template-rows: none; grid-auto-rows: max-content; }
-.cols { overflow: visible; }
-.loot li { padding: 5px; border-left: 2px solid var(--good); background: #17151f; }
-.lost li { border-color: var(--bad); }
+
+@media(max-width:680px) {
+  .result .box { width:100%; gap:.75rem; padding:1rem; }
+  .cols { grid-template-columns:1fr; gap:1rem; }
+  .picks { grid-template-columns:1fr; }
+  .summary dl { display:flex; gap:.5rem; }
+  .summary dl div { flex:1; padding:.45rem; gap:.25rem; font-size:.9rem; }
+  .summary dd { font-size:1rem; }
+}
+@media(prefers-reduced-motion:no-preference) { .box { animation:menu-in 180ms ease-out; } }
 @media (max-width: 520px) {
   footer .btn { flex: 1 1 100%; min-height: 40px; }
 }

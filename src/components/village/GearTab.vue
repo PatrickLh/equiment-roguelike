@@ -153,39 +153,9 @@ function unequip(): void {
         </span>
       </button>
 
-      <h3 class="section-title gap">
-        <img class="px" :src="skillIcon('fireball')" alt="">主动技能
-        <em>{{ c.v.enabled.length }} / {{ MAX_ACTIVE_SKILLS }}</em>
-      </h3>
-      <div class="keys">
-        <div v-for="row in keyRows" :key="row.key" class="key" :class="{ on: row.inst }">
-          <span class="num">{{ row.key }}</span>
-          <template v-if="row.inst">
-            <img class="px s32" :src="skillIcon(row.inst.id)" alt="">
-            <span class="text">
-              <b>{{ skillName(row.inst) }}</b>
-              <small>Lv.{{ row.inst.level }} · 冷却 {{ cooldown(row.inst) }} 回合</small>
-            </span>
-            <button class="btn icon ghost sm" title="关闭" aria-label="关闭" @click="c.toggleSkill(row.inst.uid)">✕</button>
-          </template>
-          <span v-else class="dim small">空</span>
-        </div>
-      </div>
-      <button v-for="a in idle" :key="a.uid" class="row" :disabled="full" @click="c.toggleSkill(a.uid)">
-        <span class="tile plain"><img class="px" :src="skillIcon(a.id)" alt=""></span>
-        <span class="text">
-          <b>{{ skillName(a) }} <em class="tag active">{{ skillTag(a.id) }}</em></b>
-          <small>Lv.{{ a.level }} · 冷却 {{ cooldown(a) }} 回合</small>
-          <small class="wrap">{{ skillDesc(a.id, a.level) }}</small>
-        </span>
-        <span class="btn sm">启用</span>
-      </button>
-      <p v-if="full && idle.length" class="dim small">最多同时启用 {{ MAX_ACTIVE_SKILLS }} 个，先关掉一个。</p>
-      <p v-if="!actives.length" class="dim small">身上还没有带主动技能的装备。</p>
     </aside>
-
     <section class="detail scroll">
-      <ItemCard v-if="item" :item="item" sticky>
+      <ItemCard v-if="item" :item="item">
         <template #socket="{ content, index }">
           <span v-if="content" class="hole filled">
             <img class="px s16" :src="socketIcon(content)" alt="">
@@ -228,21 +198,52 @@ function unequip(): void {
 
       <p v-else-if="!item" class="empty panel">
         <img class="px s64" :src="slotIcon('amulet')" alt="">
-        身上还没有装备。点左侧的部位去仓库挑一件。
+        身上还没有装备。点上方的部位去仓库挑一件。
       </p>
     </section>
 
-    <aside v-if="passives.length" class="traits panel scroll">
-      <h3 class="section-title"><img class="px" :src="skillIcon('iron_wall')" alt="">被动与固有特性</h3>
-      <div v-for="(p, i) in passives" :key="i" class="passive">
-        <img class="px s20" :src="p.icon" alt="">
-        <div>
-          <b>{{ p.name }} <em class="tag" :class="p.tag === '被动' ? 'passive' : 'done'">{{ p.tag }}</em></b>
-          <p>{{ p.desc }}</p>
-          <i>来自 {{ p.from }}</i>
+    <aside class="abilities scroll">
+      <h3 class="section-title gap">
+        <img class="px" :src="skillIcon('fireball')" alt="">主动技能
+        <em>{{ c.v.enabled.length }} / {{ MAX_ACTIVE_SKILLS }}</em>
+      </h3>
+      <div class="keys">
+        <div v-for="row in keyRows" :key="row.key" class="key" :class="{ on: row.inst }">
+          <span class="num">{{ row.key }}</span>
+          <template v-if="row.inst">
+            <img class="px s32" :src="skillIcon(row.inst.id)" alt="">
+            <span class="text">
+              <b>{{ skillName(row.inst) }}</b>
+              <small>Lv.{{ row.inst.level }} · 冷却 {{ cooldown(row.inst) }} 回合</small>
+            </span>
+            <button class="btn icon ghost sm" title="关闭" aria-label="关闭" @click="c.toggleSkill(row.inst.uid)">✕</button>
+          </template>
+          <span v-else class="dim small">空</span>
         </div>
       </div>
-      <p class="dim small">被动技能穿着就生效，不占主动技能的名额。</p>
+      <button v-for="a in idle" :key="a.uid" class="row" :disabled="full" @click="c.toggleSkill(a.uid)">
+        <span class="tile plain"><img class="px" :src="skillIcon(a.id)" alt=""></span>
+        <span class="text">
+          <b>{{ skillName(a) }} <em class="tag active">{{ skillTag(a.id) }}</em></b>
+          <small>Lv.{{ a.level }} · 冷却 {{ cooldown(a) }} 回合</small>
+          <small class="wrap">{{ skillDesc(a.id, a.level) }}</small>
+        </span>
+        <span class="btn sm">启用</span>
+      </button>
+      <p v-if="full && idle.length" class="dim small">最多同时启用 {{ MAX_ACTIVE_SKILLS }} 个，先关掉一个。</p>
+      <p v-if="!actives.length" class="dim small">身上还没有带主动技能的装备。</p>
+      <div v-if="passives.length" class="traits">
+        <h3 class="section-title"><img class="px" :src="skillIcon('iron_wall')" alt="">被动与固有特性</h3>
+        <div v-for="(p, i) in passives" :key="i" class="passive">
+          <img class="px s20" :src="p.icon" alt="">
+          <div>
+            <b>{{ p.name }} <em class="tag" :class="p.tag === '被动' ? 'passive' : 'done'">{{ p.tag }}</em></b>
+            <p>{{ p.desc }}</p>
+            <i>来自 {{ p.from }}</i>
+          </div>
+        </div>
+        <p class="dim small">被动技能穿着就生效，不占主动技能的名额。</p>
+      </div>
     </aside>
   </div>
 </template>
@@ -250,8 +251,9 @@ function unequip(): void {
 <style scoped>
 .gear {
   display: grid;
-  grid-template-areas: 'worn detail traits';
-  grid-template-columns: minmax(14rem, 19rem) minmax(0, 1fr) minmax(15rem, 20rem);
+  grid-template-areas: 'worn worn' 'detail abilities';
+  grid-template-rows:auto minmax(0,1fr);
+  grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);
   gap: 0.55rem;
   height: 100%;
   min-height: 0;
@@ -262,8 +264,9 @@ function unequip(): void {
 .detail {
   grid-area: detail;
 }
-.traits {
-  grid-area: traits;
+.abilities {
+  grid-area: abilities;
+  background:var(--glass);
 }
 aside,
 section {
@@ -290,20 +293,22 @@ section {
   width: 100%;
   padding: 0.2rem 0.3rem;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 0;
   text-align: left;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
-.row:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.05);
-}
+
 .row:disabled {
   opacity: 0.5;
 }
-.row.active {
-  border-color: #b88a3a;
-  background: linear-gradient(180deg, rgba(224, 180, 92, 0.16), rgba(224, 180, 92, 0.05));
+.row:is(.active,:hover,:focus-visible):not(:disabled) {
+  --dim:#534c42;
+  --muted:#50493f;
+  background:var(--selection);
+  color:var(--ink);
+  text-shadow:none;
 }
+.row:is(.active,:hover,:focus-visible):not(:disabled) .text b { color:var(--ink); }
 .row .tile {
   width: 2.4rem;
   height: 2.4rem;
@@ -444,7 +449,7 @@ section {
   width: 100%;
   padding: 0.2rem 0.3rem;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 0;
   text-align: left;
 }
 .part:hover {
@@ -469,28 +474,6 @@ section {
   text-align: center;
 }
 
-@media (max-width: 1099px) {
-  .gear {
-    grid-template-areas:
-      'worn detail'
-      'traits detail';
-    grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-  .traits {
-    max-height: 10rem;
-  }
-  .text small.wrap {
-    display: none;
-  }
-}
-@media (max-width: 620px) {
-  .gear { grid-template-columns: 34% minmax(0, 1fr); }
-  .worn .row { flex-direction: column; gap: 2px; }
-  .row small { display: none; }
-  .worn .section-title { flex-wrap: wrap; }
-  .traits { max-height: 6rem; }
-}
 .part[aria-pressed="true"], .forecast {
   background: #302515;
   box-shadow: inset 3px 0 var(--gold);
@@ -500,5 +483,34 @@ section {
 .forecast .btn { margin-top: 5px; min-height: 40px; }
 @media (pointer: coarse) {
   .gear .hole.open, .gear .part, .gear .hole .btn { min-height: 40px; }
+}
+
+
+.gear .worn {
+  display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:0;
+  background:none; border:0; box-shadow:none; padding:0 0 .65rem;
+}
+.worn .section-title { display:none; }
+.worn .row {
+  display:flex; flex-direction:column; justify-content:center; gap:.25rem; min-width:0;
+  background:#17120fba; border-inline:1px solid var(--line); padding:.55rem .2rem .85rem;
+  clip-path:polygon(0 0,100% 0,100% 91%,50% 100%,0 91%);
+}
+.worn .row.active { background:var(--selection); transform:translateY(.45rem); }
+.worn .row:hover { background:var(--selection); }
+.worn .text { text-align:center; width:100%; }
+.worn .text small { display:none; }
+.worn .text b { font-weight:400; }
+.abilities .section-title { margin:0 0 .6rem; padding:.3rem .6rem; color:var(--ink); background:#dbd7cecf; text-shadow:none; font:1.06rem var(--font); }
+.abilities .section-title em { color:inherit; }
+.abilities .key { border:0; border-bottom:1px solid var(--line); border-radius:0; }
+.abilities .traits { margin-top:1rem; }
+.gear .detail { padding:0; }
+@media(max-width:700px) {
+  .gear { display:block; overflow:auto; }
+  .gear .detail,.abilities { display:block; overflow:visible; margin-bottom:.65rem; }
+  .worn .row .tile { width:2rem; height:2rem; }
+  .worn .text b { font-size:.9rem; }
+  .worn .row { padding-inline:0; }
 }
 </style>

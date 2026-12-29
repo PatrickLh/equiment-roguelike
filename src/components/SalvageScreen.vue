@@ -152,7 +152,7 @@ h1 {
   gap: 0.5rem;
   padding: 0.3rem 0.4rem;
   border: 1px solid #5a2a33;
-  border-radius: 8px;
+  border-radius: 0;
   background: rgba(30, 12, 18, 0.6);
   text-align: left;
   transition: border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
@@ -186,14 +186,17 @@ h1 {
   line-height: 1.5;
 }
 .entry.kept {
-  border-color: #b88a3a;
-  background: linear-gradient(180deg, rgba(224, 180, 92, 0.14), rgba(224, 180, 92, 0.04));
+  border-color:transparent;
+  background:var(--selection);
+  text-shadow:none;
+  color:var(--ink);
+  --muted:#504a41;
 }
 .entry.kept .text {
   opacity: 1;
 }
 .entry.kept .flag {
-  color: var(--gold);
+  color: var(--ink);
 }
 .entry:hover {
   border-color: var(--gold);

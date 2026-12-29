@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { uiIcon } from '../ui/icons'
+import { onMounted, ref } from 'vue'
+import { defaultLevels, type Channel } from '../audio/sfx'
 import { useController } from '../ui/use'
 
 const c = useController()
@@ -36,31 +37,73 @@ const rules: [string, string][] = [
   ['技能', '只有身上装备带的主动技能才能启用，最多 4 个；被动技能穿着就生效。启用的技能会变成手牌。'],
   ['品质', '精良 → 高级 → 史诗 → 神话 → 世界 → 唯一。镶上词条和技能会让装备升级品质。'],
 ]
+const { muted, levels } = c
+
+const channels: { id: Channel; label: string }[] = [
+  { id: 'music', label: '背景音乐' }, { id: 'effects', label: '操作音效' }, { id: 'ambience', label: '环境声' },
+]
+function reset(): void {
+  for (const { id } of channels) c.setLevel(id, defaultLevels[id])
+}
+
+const menu = ref<HTMLDialogElement>()
+const page = c.systemPage
+const pages = [
+  { id:'guide', title:'冒险指南', hint:'查看远征、锻造和装备的基本流程。' },
+  { id:'keys', title:'操作说明', hint:'查看键盘快捷键和触屏操作。' },
+  { id:'rules', title:'战斗与装备', hint:'查看战斗规则和物品的获取方式。' },
+  { id:'sound', title:'声音设置', hint:'拖动滑杆或使用方向键调整音量。' },
+] as const
+function closeShortcut(e: KeyboardEvent) {
+  if (e.key === 'F1' || e.key === '?') {
+    e.preventDefault()
+    menu.value?.close()
+  }
+}
+function step(direction: number) {
+  const i = pages.findIndex(p => p.id === page.value)
+  const next = (i + direction + pages.length) % pages.length
+  page.value = pages[next].id
+  menu.value?.querySelectorAll<HTMLButtonElement>('nav button')[next].focus()
+}
+onMounted(() => {
+  menu.value?.showModal()
+  menu.value?.querySelector<HTMLButtonElement>('[aria-current=true]')?.focus()
+})
 </script>
 
 <template>
-  <div class="help" @click.self="c.help.value = false">
-    <div class="panel box scroll">
-      <header>
-        <h2><img class="px s24" :src="uiIcon('anvil')" alt="">操作说明</h2>
-        <button class="btn icon ghost" aria-label="关闭" @click="c.help.value = false">✕</button>
-      </header>
-      <div class="cols">
-        <section class="loop-col">
-          <h3 class="section-title">循环</h3>
+  <dialog ref="menu" class="system" :class="{ mixer:page === 'sound' }" aria-label="系统菜单"
+    @keydown.stop="closeShortcut" @close="c.help.value = false">
+    <div class="book">
+      <nav @keydown.up.prevent="step(-1)" @keydown.down.prevent="step(1)">
+        <h2>系统</h2>
+        <button v-for="entry in pages" :key="entry.id" :aria-current="entry.id === page" @click="page=entry.id">
+          {{ entry.title }}
+        </button>
+      </nav>
+      <section :key="page" class="page scroll">
+        <template v-if="page === 'sound'">
+          <header><span>声音</span><button class="btn" :aria-pressed="muted" @click="c.toggleMute()">{{ muted ? '取消静音' : '全部静音' }}</button></header>
+
+          <label v-for="ch in channels" :key="ch.id">
+            <span>{{ ch.label }}</span><b>{{ levels[ch.id] }}%</b>
+            <input type="range" min="0" max="100" :name="ch.id" :aria-label="ch.label" :value="levels[ch.id]"
+              @input="c.setLevel(ch.id, ($event.target as HTMLInputElement).valueAsNumber)"
+              @change="ch.id === 'effects' && c.audio.play('pickup')">
+          </label>
+        </template>
+        <template v-else-if="page === 'guide'">
+          <h3>冒险指南</h3>
           <ol class="loop">
             <li><b>打造</b>在铁匠铺用材料打造装备。每次结果都不同，废装可以拆出技能和词条。</li>
             <li><b>出发</b>沿节点路线向上推进，踩上战斗节点打一场卡牌战，最上层击败 Boss 即通关。</li>
             <li><b>带回</b>活着回来带走全部战利品；倒下了只能抢救一部分。</li>
             <li><b>变强</b>更换、镶嵌、拆解，然后挑战下一个副本。</li>
           </ol>
-          <h3 class="section-title gap">手机</h3>
-          <ul class="bullets">
-            <li v-for="line in touch" :key="line">{{ line }}</li>
-          </ul>
-        </section>
-        <section class="keys-col">
-          <h3 class="section-title">电脑</h3>
+        </template>
+        <template v-else-if="page === 'keys'">
+          <h3>键盘操作</h3>
           <table>
             <tbody>
               <tr v-for="[k, v] in keys" :key="k">
@@ -69,129 +112,69 @@ const rules: [string, string][] = [
               </tr>
             </tbody>
           </table>
-        </section>
-        <section class="rules-col">
-          <h3 class="section-title">规则</h3>
+          <h3>手机</h3>
+          <ul class="bullets">
+            <li v-for="line in touch" :key="line">{{ line }}</li>
+          </ul>
+        </template>
+        <template v-else>
+          <h3>战斗与装备</h3>
           <dl class="rules">
             <template v-for="[k, v] in rules" :key="k">
               <dt>{{ k }}</dt>
               <dd>{{ v }}</dd>
             </template>
           </dl>
-        </section>
-      </div>
+        </template>
+      </section>
+      <p class="description">{{ page === 'sound' && muted ? '已静音，音量调整仍会保存。' : pages.find(e => e.id === page)?.hint }}</p>
     </div>
-  </div>
+    <footer>
+      <button v-if="page === 'sound'" class="reset" @click="reset">恢复默认音量</button>
+      <button class="primary" @click="menu?.close()">返回</button>
+    </footer>
+  </dialog>
 </template>
 
 <style scoped>
-.help {
-  position: absolute;
-  inset: 0;
-  z-index: 70;
-  display: grid;
-  place-items: center;
-  padding: 1rem;
-  background: #060a155e;
-  backdrop-filter: blur(2px);
-  animation: fade-in 0.2s ease-out;
+.system { margin:0; padding:0; width:100%; max-width:100%; height:100dvh; max-height:100dvh; border:0; color:var(--text); background:linear-gradient(90deg,#100c0bc7,transparent 65%); font:1.12rem var(--font); }
+.system[open] { display:grid; grid-template-rows:minmax(0,1fr) auto; }
+.system::backdrop { background:#140e0d73; backdrop-filter:blur(5px); }
+.book { min-height:0; display:grid; grid-template-columns:26% minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto; gap:3vh 5%; padding:6vh 5vw 5vh; }
+nav { grid-row:1/3; border-left:1px solid var(--line-hi); padding-left:1vw; }
+h2 { font:2rem var(--display); margin-bottom:3vh; }
+h2::after { content:''; display:block; height:1rem; margin:.3rem 0 0 -3vw; background:var(--needle); }
+nav button { display:block; width:100%; text-align:left; min-height:42px; padding:.45rem 1rem; margin-bottom:1.2vh; }
+nav button[aria-current=true] { background:var(--path); color:var(--ink); }
+button:focus-visible { outline:1px solid var(--gold); outline-offset:1px; }
+.page { min-height:0; align-self:start; max-height:100%; background:#161210bd; }
+header,label,li,dt,dd,th,td { padding:.7rem 1rem; border-bottom:1px solid var(--line-hi); }
+header,label { min-height:clamp(50px,7.4vh,84px); display:grid; align-items:center; grid-template-columns:1fr 4em 48%; }
+header button { grid-column:3; justify-self:end; width:48%; min-width:7em; }
+header button[aria-pressed=true] { background:var(--selection); color:var(--ink); }
+label b { font-weight:400; font-variant-numeric:tabular-nums; }
+label:focus-within,header:focus-within { background:linear-gradient(90deg,#fff2,transparent); box-shadow:inset 3px 0 #ede7d7; }
+input { width:100%; height:32px; cursor:pointer; accent-color:#eee6d6; }
+h3 { font:1.38rem var(--display); padding:.35rem 1rem; color:var(--ink); background:#e3dececa; }
+.loop li { display:grid; grid-template-columns:5rem 1fr; }
+table { border-collapse:collapse; width:100%; text-align:left; }
+.rules { display:grid; grid-template-columns:auto 1fr; }
+dt,th,.loop b { white-space:nowrap; color:var(--gold-hi); font:1.17rem var(--font); }
+td,dd,li,.description { font:1.28rem/1.6 var(--display); }
+.description { border-top:1px solid var(--line-hi); background:#171110a6; padding:.75rem 1rem; min-height:10vh; }
+footer { display:flex; min-height:44px; background:#090705da; border-top:1px solid var(--line-hi); padding:0 5vw; }
+footer button { min-height:42px; }
+footer .primary { margin-left:auto; }
+footer .primary::before { content:''; display:inline-block; width:1em; height:1em; margin-right:.5em; background:var(--pointer); vertical-align:middle; }
+@media(max-width:720px),(max-height:510px) {
+  .book { padding:1rem; gap:.7rem; grid-template-columns:1fr; grid-template-rows:auto minmax(0,1fr) auto; }
+  nav { grid-row:1; display:flex; padding:0; border:0; }
+  nav button { font-size:.95rem; margin:0; padding:.2rem; text-align:center; }
+  nav button[aria-current=true] { background:var(--selection); }
+  h2 { display:none; }
+  header,label,li,dt,dd,th,td { padding:.5rem; font-size:1rem; }
+  label { grid-template-columns:1fr 3.5em 43%; }
+  .description { min-height:0; font-size:1.1rem; }
 }
-.box {
-  display: grid;
-  gap: 0.6rem;
-  width: min(64rem, 100%);
-  max-height: min(88vh, 46rem);
-  padding: 0.8rem 1rem 1rem;
-}
-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-h2 {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--gold-hi);
-  letter-spacing: 0.12em;
-}
-.cols {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-  gap: 1rem;
-}
-.gap {
-  margin-top: 0.6rem;
-}
-.loop {
-  display: grid;
-  gap: 0.3rem;
-  counter-reset: step;
-  font-size: 0.9rem;
-}
-.loop li {
-  display: flex;
-  gap: 0.5rem;
-  color: var(--muted);
-}
-.loop b {
-  color: var(--text);
-}
-.loop li::before {
-  counter-increment: step;
-  content: counter(step);
-  flex: none;
-  width: 1.2rem;
-  height: 1.2rem;
-  border: 1px solid var(--line-hi);
-  border-radius: 50%;
-  color: var(--gold);
-  font-size: 0.72rem;
-  font-weight: 700;
-  line-height: 1.15rem;
-  text-align: center;
-}
-.bullets {
-  display: grid;
-  gap: 0.25rem;
-  color: var(--muted);
-  font-size: 0.86rem;
-}
-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.86rem;
-}
-th {
-  padding: 0.2rem 0.6rem 0.2rem 0;
-  color: var(--gold);
-  font-weight: 700;
-  text-align: left;
-  vertical-align: top;
-  white-space: nowrap;
-}
-td {
-  padding: 0.2rem 0;
-  color: var(--muted);
-  vertical-align: top;
-}
-.rules {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.15rem 0.6rem;
-  font-size: 0.86rem;
-}
-dt {
-  color: var(--gold);
-  font-weight: 700;
-  white-space: nowrap;
-}
-dd {
-  color: var(--muted);
-}
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-}
+@media(prefers-reduced-motion:no-preference) { .page { animation:menu-in 150ms ease-out; } }
 </style>

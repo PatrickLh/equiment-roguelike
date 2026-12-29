@@ -86,7 +86,30 @@ async function measureScreen(tag: string): Promise<void> {
   report.push(lines.join(' | '))
 }
 
+function checkResultIcons() {
+  const icons = document.querySelectorAll<HTMLImageElement>('.result .tile > img, .result h1 > img, .result h3 > img')
+  if (!icons.length) throw new Error('Missing result icons')
+  for (const icon of icons) {
+    const { width, height } = icon.getBoundingClientRect()
+    const parent = icon.parentElement!
+    const limit = parent.classList.contains('tile') ? parent.clientWidth : parseFloat(getComputedStyle(parent).lineHeight)
+    if (!width || !height || width > limit + 1 || height > parent.clientHeight + 1) {
+      throw new Error('Result icon overflow: ' + rectOf(icon) + ' in ' + rectOf(parent))
+    }
+  }
+}
+
+async function preview() {
+  await sleep(550)
+  const marker = document.createElement('div')
+  marker.id = 'smoke-result'
+  marker.hidden = true
+  marker.textContent = 'SMOKE-OK preview'
+  document.body.append(marker)
+}
+
 async function run(): Promise<void> {
+  if (params.has('title') && params.has('preview')) return preview()
   if (params.has('mix')) {
     const press = async (selector: string) => {
       const el = document.querySelector<HTMLButtonElement>(selector)!
@@ -99,6 +122,7 @@ async function run(): Promise<void> {
     await press('.mix-open')
     const inputs = document.querySelectorAll<HTMLInputElement>('.mixer input')
     if (inputs.length !== 3) throw new Error('Missing controls')
+    if (params.has('preview')) { inputs[0].focus(); return preview() }
     if (!params.has('restored')) {
       inputs.forEach((el, i) => {
         el.value = String([12, 44, 0][i])
@@ -149,16 +173,13 @@ async function run(): Promise<void> {
       await key('ArrowLeft')
       if (!document.activeElement?.matches('.smith.chosen')) throw new Error('Cursor did not return')
     }
-    if (!params.has('square')) await press('.places .smith')
-    if (params.has('preview')) {
-      await sleep(500)
-      const marker = document.createElement('div')
-      marker.id = 'smoke-result'
-      marker.hidden = true
-      marker.textContent = 'SMOKE-OK smithy'
-      document.body.append(marker)
-      return
+    const facility = ['depart', 'gear', 'store', 'shop'].find(name => params.has(name))
+    if (params.has('preview') && facility) {
+      await press('.places .' + facility)
+      return preview()
     }
+    if (!params.has('square')) await press('.places .smith')
+    if (params.has('preview')) return preview()
     await press('.smith .actions button')
     await press('.forge .doing')
     if (!document.querySelector('.reveal .quality i')) throw new Error('Missing quality burst')
@@ -214,9 +235,11 @@ async function run(): Promise<void> {
   c.enterDungeon(mine ? 'old_mine' : 'mist_forest')
   await waitIdle()
   const scene = document.querySelector<HTMLCanvasElement>('.screen canvas')
-  if (!scene || scene.dataset.scene !== (mine ? 'mine' : 'forest') || scene.width !== 384) throw new Error('Missing dungeon scene')
+  if (mine ? scene?.dataset.scene !== 'mine' || scene.width !== 384
+    : !document.querySelector('.screen .world.forest')) throw new Error('Missing dungeon scene')
   report.push(`dungeon=${c.screen.value} reach=${c.route.value?.reachCount ?? 0}`)
   if (measure) await measureScreen('route')
+  if (params.has('route') && params.has('preview')) return preview()
 
   for (let step = 0; step < 3; step++) {
     const r = c.route.value
@@ -246,6 +269,7 @@ async function run(): Promise<void> {
       node.enemies = ['treant', 'slime', 'wolf', 'goblin']
       c.go(node.id)
       await sleep(550)
+      if (params.has('preview') && !params.has('result')) return preview()
       const foes = document.querySelectorAll('.battle .foe')
       const actors = document.querySelectorAll<HTMLImageElement>('.battle .sprite img.big, .battle .portrait img.big')
       if (actors.length !== 5 || [...actors].some(img => img.naturalWidth !== 28 || img.getBoundingClientRect().width < 24)) {
@@ -265,6 +289,8 @@ async function run(): Promise<void> {
       const gained = document.querySelectorAll('.result .loot:not(.lost) li').length
       const lost = document.querySelectorAll('.result .lost li').length
       if (gained !== 1 || lost !== 2) throw new Error('Bad settlement ' + gained + '/' + lost)
+      checkResultIcons()
+      if (params.has('result') && params.has('preview')) return preview()
       await click('.result footer .btn:not(.primary)')
       await waitIdle()
       if (!document.querySelector('.smith .actions button:not(:disabled)')) throw new Error('Missing craft shortcut')
@@ -318,6 +344,7 @@ async function run(): Promise<void> {
       if (getComputedStyle(document.querySelector('.host')!).visibility !== 'hidden') throw new Error('Map over battle')
       const labels = document.querySelectorAll('.foe .forecast')
       if (labels.length !== 2 || !document.querySelector('.round-chip strong')) throw new Error('Missing forecasts')
+      if (params.has('preview')) return preview()
       const header = document.querySelector('.round-chip')!.getBoundingClientRect()
       const intent = document.querySelector('.foe .intent')!.getBoundingClientRect()
       await sleep(350)
@@ -377,6 +404,8 @@ async function run(): Promise<void> {
       await click('.prompt .primary')
       await waitIdle()
       if (!document.querySelector('.badges')?.textContent?.includes('师父赠礼')) throw new Error('Missing reward')
+      checkResultIcons()
+      if (params.has('result') && params.has('preview')) return preview()
       await click('.result footer .btn:not(.primary)')
       await waitIdle()
       await click('.smith .actions .primary')

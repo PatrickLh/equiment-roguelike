@@ -101,7 +101,7 @@ const filled = computed(() => props.item.sockets.filter((s) => s !== null).lengt
   border-radius: var(--radius);
   background:
     radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--rc) 12%, transparent), transparent 60%),
-    linear-gradient(180deg, rgba(34, 28, 50, 0.95), rgba(23, 20, 31, 0.97));
+    linear-gradient(180deg, rgba(34, 28, 50, 0.95), rgba(26, 22, 20, 0.97));
 }
 .card.r3,
 .card.r4,
@@ -273,7 +273,7 @@ h3 {
   position: sticky;
   bottom: 0;
   padding-top: 0.8rem;
-  background: linear-gradient(180deg, rgba(23, 20, 31, 0), rgba(23, 20, 31, 0.97) 38%);
+  background: linear-gradient(180deg, rgba(26, 22, 20, 0), rgba(26, 22, 20, 0.97) 38%);
 }
 .compact {
   padding: 0.55rem;
@@ -282,4 +282,11 @@ h3 {
 .compact .stats {
   grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
 }
+.card { min-width:0; background:linear-gradient(120deg,#27211db3,#1512109c); border:0; border-top:1px solid color-mix(in srgb,var(--rc) 65%,transparent); border-radius:0; box-shadow:none; }
+.card .power { background:none; border:0; border-left:1px solid #e5d6b752; border-radius:0; }
+.card .head { padding-block:.35rem .65rem; border-bottom:1px solid #fff2; }
+.card .stats { grid-template-columns:repeat(auto-fit,minmax(min(100%,8.2rem),1fr)); }
+.card h3 { overflow-wrap:anywhere; font:1.46rem var(--display); }
+.card.r0 .rt { color:var(--text); }
+.trait span,.skill p { font:1.14rem/1.6 var(--display); }
 </style>

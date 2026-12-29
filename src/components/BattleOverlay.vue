@@ -23,9 +23,18 @@ const player = computed(() => state.value.run ? { ...state.value.run.player } : 
 const maxHp = computed(() => stats.value.stats.maxHp)
 const hpPct = computed(() => (player.value ? `${Math.max(0, Math.min(100, (100 * player.value.hp) / Math.max(1, maxHp.value)))}%` : '0%'))
 const hero = computed(() => heroIcon('down', c.look.value.armor, c.look.value.helmet))
-const lines = computed(() => notes.value.slice(-4))
+const lines = computed(() => {
+  const last = notes.value[notes.value.length - 1]
+  return last && !c.toasts.value.some(t => t.id === last.id && t.kind !== 'info') ? [last] : []
+})
 const lowHp = computed(() => !!player.value && player.value.hp > 0 && player.value.hp / Math.max(1, maxHp.value) < 0.3)
 const selectingCard = computed(() => battle.value?.hand.find((h) => h.uid === selecting.value) ?? null)
+
+const hoveredCard = ref<number | null>(null)
+const inspectedCard = computed(() => {
+  const hand = battle.value?.hand ?? []
+  return hand.find(h => h.uid === hoveredCard.value) ?? selectingCard.value ?? hand.find(h => h.playable) ?? hand[0]
+})
 
 const threat = computed(() => {
   const run = state.value.run
@@ -130,6 +139,11 @@ const fan = computed(() => {
     }
   }
 })
+
+function moveCard(index: number, step: number) {
+  const cards = arena.value?.querySelectorAll<HTMLButtonElement>('.hand .card')
+  if (cards?.length) cards[(index + step + cards.length) % cards.length].focus()
+}
 </script>
 
 <template>
@@ -196,6 +210,7 @@ const fan = computed(() => {
           </div>
         </div>
         <div class="me">
+          <div class="identity"><span>见习铁匠</span><small>Lv. {{ player?.level }}</small></div>
           <div class="hp">
             <img class="px s16" :src="uiIcon('heart')" alt="">
             <div class="bar hp"><i :style="{ width: hpPct }" /></div>
@@ -212,22 +227,38 @@ const fan = computed(() => {
         </div>
       </div>
 
-      <div class="hand">
-        <button
-          v-for="(h, i) in battle.hand"
-          :key="h.uid" :data-card="h.uid"
-          class="card"
-          :class="{ dim: !h.playable || busy, picked: selecting === h.uid, skill: h.kind === 'skill' }"
-          :style="{ transform: `rotate(${fan(i).rotate}) translateY(${fan(i).dy})`, zIndex: fan(i).z }"
-          @click="c.pressCard(h.uid)"
-        >
-          <span class="cost" :class="{ free: h.cost === 0 }">{{ h.cost }}</span>
-          <img class="px art" :src="cardIcon(h)" alt="">
-          <b class="name">{{ h.name }}</b>
-          <p class="desc">{{ h.desc }}</p>
-          <span class="hint">{{ h.index }}</span>
-        </button>
-      </div>
+      <section class="orders" aria-label="战斗指令">
+        <div class="command-title">行动 <span>手牌 {{ battle.hand.length }}</span></div>
+        <div class="hand" @pointerleave="hoveredCard = null">
+          <button
+            v-for="(h, i) in battle.hand"
+            :key="h.uid" :data-card="h.uid"
+            class="card"
+            :class="{ dim: !h.playable || busy, picked: selecting === h.uid, inspected: inspectedCard?.uid === h.uid, skill: h.kind === 'skill' }"
+            :style="{ transform: `rotate(${fan(i).rotate}) translateY(${fan(i).dy})`, zIndex: fan(i).z }"
+            :aria-pressed="selecting === h.uid"
+            :aria-label="h.name + '，消耗' + h.cost + '能量，' + h.desc"
+            @focus="hoveredCard = h.uid" @blur="hoveredCard = null"
+            @pointermove="hoveredCard = h.uid"
+            @keydown.up.prevent="moveCard(i, -1)"
+            @keydown.down.prevent="moveCard(i, 1)"
+            @click="c.pressCard(h.uid)"
+          >
+            <span class="cost" :class="{ free: h.cost === 0 }">
+              <span class="cost-value">{{ h.cost }}</span>
+              <span v-if="h.cost > 0 && h.cost <= 6" class="gems" aria-hidden="true"><i v-for="n in h.cost" :key="n" :class="{ spent:n > battle.energy }" /></span>
+            </span>
+            <img class="px art" :src="cardIcon(h)" alt="">
+            <b class="name">{{ h.name }}</b>
+            <p class="desc">{{ h.desc }}</p>
+            <span class="hint">{{ h.index }}</span>
+          </button>
+        </div>
+        <div v-if="inspectedCard" class="command-help">
+          <div><span>消耗能量</span><b>{{ inspectedCard.cost }}</b></div>
+          <p :key="inspectedCard.uid">{{ inspectedCard.desc }}</p>
+        </div>
+      </section>
 
       <div class="actions">
         <button class="btn item" :class="{ ready: battle.potions > 0 && !busy }" @click="c.battlePotion()">
@@ -242,6 +273,10 @@ const fan = computed(() => {
       </div>
     </div>
 
+    <footer class="battle-guide">
+      <span>{{ selectingCard ? '选择攻击目标' : '选择行动指令' }}</span>
+      <span>药水　P　　　选择手牌　1–9　　　结束回合　E</span>
+    </footer>
     <div v-if="lines.length" class="battle-log">
       <p v-for="n in lines" :key="n.id" :class="n.kind">{{ n.text }}</p>
     </div>
@@ -929,5 +964,136 @@ const fan = computed(() => {
   height: 10%;
   background: #090a1a99;
   clip-path: polygon(15% 0,85% 0,100% 40%,100% 70%,85% 100%,15% 100%,0 70%,0 40%);
+}
+
+.command-title,.command-help { display:none; }
+.battle .veil { background:linear-gradient(#050a18a8,transparent 38% 66%,#060914ae); }
+.battle .round-chip { background:linear-gradient(90deg,transparent,#07111ec9 12% 88%,transparent); border:0; text-shadow:0 1px 4px black; }
+.battle .intent, .battle .aim-hint { border-radius:0; background:#111524cc; border-block:1px solid #d6c6a67d; }
+
+
+.orders { display:contents; }
+.identity,.battle-guide,.gems { display:none; }
+@media (min-width:900px) and (min-height:570px) {
+  .battle { --console:clamp(270px,32vw,40rem); font-variant-numeric:tabular-nums; }
+  .battle .stage,.battle .table,.battle .side { display:contents; }
+  .battle .veil { background:linear-gradient(90deg,#0c080970,transparent 57%),linear-gradient(#100c0bab,transparent 32% 67%,#0b0709bb); }
+  .battle .round-chip { left:3vw; top:2vh; transform:none; font-size:1rem; padding:.4rem 0; background:none; border-bottom:1px solid var(--line-hi); }
+  .battle .round-chip b { font:1.6rem var(--display); }
+  .battle .orders { position:absolute; top:12%; left:0; width:var(--console); height:62%; display:grid; grid-template-rows:auto minmax(0,max-content) auto; align-content:start; pointer-events:none; }
+  .command-title { display:flex; align-items:center; gap:1rem; padding:0 0 .55rem 3vw; font:1.65rem var(--display); text-shadow:0 1px 4px black; }
+  .command-title span { font:1rem var(--font); }
+  .battle .hand { display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start; gap:0; padding:0 0 0 2.8vw; margin:0; min-height:0; overflow:auto; scrollbar-width:thin; pointer-events:auto; }
+  .battle .hand .card {
+    position:relative; display:grid; grid-template-columns:1.6rem 1fr auto 1.6rem; align-items:center; gap:.65rem;
+    flex:none; width:100%; min-height:clamp(34px,4.85vh,58px); height:auto; padding:.3rem .7rem; margin:0; transform:none !important;
+    border:0; border-bottom:1px solid var(--line-hi); border-left:2px solid var(--line-hi); border-radius:0;
+    background:#120e10bc; box-shadow:none; text-align:left;
+  }
+  .hand .card .art { grid-area:1/1; width:1.55rem; height:1.55rem; margin:0; }
+  .hand .card .name { grid-area:1/2; font:1.12rem var(--font); margin:0; }
+  .hand .card .desc { display:none; }
+  .hand .card .hint { position:static; grid-area:1/4; border:1px solid currentColor; padding:.08rem; font-size:.9rem; text-align:center; color:inherit; opacity:.8; }
+  .hand .card .cost { position:static; grid-area:1/3; display:flex; width:auto; height:auto; background:none; border:none; color:inherit; }
+  .gems { display:flex; gap:.38rem; }
+  .cost:has(.gems) .cost-value { display:none; }
+  .gems i,.battle .pip { display:block; width:.73rem; height:.73rem; transform:rotate(45deg); border:1px solid #745120; border-radius:0; background:#ffe270; box-shadow:none; }
+  .gems .spent,.battle .pip:not(.on) { background:#584d42; border-color:#b9b1a2; }
+  .battle .hand .card.inspected:not(.dim) { background:var(--selection); color:var(--ink); text-shadow:none; }
+  .battle .hand .card.inspected::before { content:''; position:absolute; left:-1.8rem; top:50%; transform:translateY(-50%); width:1.5rem; height:1.5rem; background:var(--pointer); }
+  .battle .card.dim { filter:grayscale(.7) brightness(.74); }
+  .battle .command-help { display:block; margin-top:1.8vh; padding:.42rem 1rem .65rem 2.8vw; background:#120e10bc; border-block:1px solid var(--line-hi); }
+  .command-help div { display:flex; justify-content:space-between; border-bottom:1px solid var(--line); padding-bottom:.35rem; }
+  .command-help p { font:1.2rem/1.4 var(--display); margin-top:.4rem; min-height:2.8em; }
+  .battle .portrait { position:absolute; left:37%; bottom:27%; }
+  .battle .portrait .px.big { width:clamp(76px,8vw,126px); height:auto; filter:drop-shadow(0 6px 3px #10122299); }
+  .battle .foes { position:absolute; left:50%; bottom:20%; width:48%; padding:0; gap:2vw; }
+  .battle .foe { width:min(16vw,15rem); min-width:0; }
+  .battle .crowded { gap:.5vw; }
+  .battle .crowded .foe { width:11.5vw; }
+  .battle .crowded .intent { font-size:.8rem; padding:.1rem .2rem; }
+  .battle .crowded .foe .big { width:8vw; height:8vw; }
+  .battle .foe .hpbar { height:5px; border-radius:0; }
+  .battle .foe-name { font:1.23rem var(--display); }
+  .battle .foe-stats { flex-wrap:wrap; justify-content:center; }
+  .battle .me { position:absolute; left:2.8vw; bottom:8%; width:calc(var(--console) - 2.8vw); padding:.55rem 1rem; background:var(--glass); border-left:2px solid var(--line-hi); grid-template-columns:1fr auto; }
+  .identity { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line-hi); font:1.35rem var(--display); }
+  .identity small { font:1rem var(--font); }
+  .me > .hp { grid-column:1/-1; }
+  .energy { grid-column:1; grid-row:3; gap:.38rem; }
+  .blocked { grid-column:2; grid-row:3; }
+  .battle .actions { position:absolute; right:3%; bottom:8%; display:flex; flex-direction:row; gap:0; border-block:1px solid var(--line-hi); background:#140f10c4; }
+  .battle .actions .btn { padding:.5rem 1.2rem; min-height:3.25rem; border:0; background:none; color:var(--text); box-shadow:none; }
+  .battle .actions .btn:is(:hover,:focus-visible),.battle .actions .btn.exhausted { background:var(--selection); color:var(--ink); text-shadow:none; }
+  .battle .actions .btn b { color:inherit; font-size:.94rem; }
+  .battle .actions .btn .label { display:none; }
+  .battle .actions .item::before { content:"药水"; }
+  .battle .aim-hint { position:absolute; top:15%; bottom:auto; left:50%; max-width:47%; background:#181312bc; }
+  .battle .battle-log { top:3%; left:36%; transform:none; text-align:center; width:34%; max-height:10vh; pointer-events:none; }
+  .battle .battle-log p { display:none; }
+  .battle .battle-log p:last-child { display:block; font-size:1rem; }
+  .battle .battle-guide { position:absolute; inset:auto 0 0; height:6%; display:flex; align-items:center; justify-content:space-between; padding:0 3vw; background:#0b0909c9; border-top:1px solid var(--line-hi); }
+  .battle-guide span:first-child::before { content:''; display:inline-block; vertical-align:middle; width:1.2rem; height:1.2rem; margin-right:.6rem; background:var(--pointer); }
+}
+
+@media(max-width:640px) and (min-height:500px) {
+  .battle .stage { height:55dvh; flex:none; justify-content:end; padding:0 0 3dvh; }
+  .battle .foes { width:100%; flex-wrap:nowrap; }
+  .battle .foe { width:40vw; }
+  .battle .crowded { display:grid; grid-template-columns:1fr 1fr; gap:3px; padding:0; }
+  .battle .foe-stats,.battle .foe-name { background:#09131c80; padding-inline:.4rem; }
+  .battle .table { min-height:0; height:42dvh; background:linear-gradient(transparent,#091322ed 20%); gap:.3rem; }
+  .battle .side { padding-inline:.8rem; }
+  .battle .portrait .big { height:clamp(40px,7vh,64px); width:auto; }
+  .battle .hand {
+    display:grid; grid-template-columns:1fr 1fr; grid-auto-rows:max-content;
+    align-items:stretch; min-height:0; overflow:auto; padding:.2rem; gap:3px; scroll-snap-type:none;
+  }
+  .battle .hand .card {
+    display:grid; grid-template-columns:24px 1fr 20px; align-content:start; gap:3px;
+    width:100%; height:auto; min-height:54px; margin:0; border-radius:0;
+    padding:.3rem .45rem; border-color:#b8dbea59; background:#201917d9; text-align:left;
+    transform:none !important; box-shadow:none;
+  }
+  .battle .hand .card.picked { background:var(--selection); border-color:transparent; }
+  .battle .hand .card .art { grid-area:1/1; margin:0; width:22px; height:22px; }
+  .battle .hand .name { grid-area:1/2; margin:0; }
+  .battle .hand .cost { grid-area:1/3; position:static; width:19px; height:19px; font-size:12px; }
+  .battle .hand .desc { grid-area:2/1/3/4; margin:0; }
+  .battle .aim-hint { position:absolute; top:19%; font-size:.85rem; padding:.25rem .4rem; pointer-events:none; }
+  .battle .round-chip { top:45px; }
+  .battle:has(.crowded) .aim-hint { display:none; }
+  .battle .actions button { min-height:40px; }
+}
+@media(max-width:640px) and (min-height:500px) and (max-height:735px) {
+  .battle .crowded .foe .big { width:30px; height:30px; }
+  .battle .crowded .foe { gap:0; }
+  .battle .crowded .foe .intent { padding-block:0; }
+  .battle .foe-name { font-size:12px; }
+}
+
+@media(max-width:640px) and (min-height:500px) and (max-height:760px) {
+  .battle .stage { height:52dvh; padding-bottom:1dvh; }
+  .battle .table { height:47dvh; gap:2px; }
+  .battle .hand .card { min-height:46px; padding:.2rem .3rem; gap:1px; }
+  .battle .hand .desc { line-height:1.25; }
+  .battle .aim-hint { top:17%; }
+  .battle .portrait .big { height:36px; }
+  .battle .crowded .foe-name { font-size:11px; }
+}
+@media(max-width:640px) and (max-height:620px) {
+  .battle .aim-hint { display:none; }
+  .battle .round-chip { font-size:11px; gap:4px; }
+  .battle .hand .card .art { width:18px; height:18px; }
+  .battle .table { height:49dvh; }
+  .battle .stage { height:51dvh; }
+}
+@media(prefers-reduced-motion:no-preference) { .command-help span { animation:menu-in .15s ease-out; } }
+
+@media(max-width:640px) and (min-height:500px) {
+  .battle .hand .card.picked :is(.name,.desc,.cost,.hint) { color:var(--ink); text-shadow:none; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .command-help p { animation:menu-in .14s ease-out; }
 }
 </style>

@@ -17,3 +17,11 @@
 [官方介绍](https://www.jp.square-enix.com/FFRS/)与[装备菜单截图集](https://www.xboxachievements.com/game/final-fantasy-resonance/screenshots/)用于核对战斗和常驻菜单的分工。[实机演示](https://www.youtube.com/watch?v=edUQ_xM2yC0)只有网页信息可用，未逐帧核实。以下交互和时间均为本项目试作。
 
 常驻菜单降低底色不透明度，减少模糊，用银白角线和描影保持文字可读。选中行上、下边缘提亮，中心保留冷蓝。方向键移动时共用一条高光，焦点变化只更新说明，确认后才进入。触屏保留单击进入，减少动态效果时立即切换。
+
+## 第六版补充检索
+
+- [八方旅人 II 装备界面](https://www.neoseeker.com/octopath-traveler-ii/walkthrough/All_Battle-Tested_Equipment_Locations)将部位、候选装备与属性差值分组。项目在宽屏仓库安排左右对照，窄屏使用上下排列。
+- [三角战略部署画面](https://intensity.tistory.com/4600)将指令、行动条件与战场分开。项目把目的地和情报拆成两级选择，启程操作始终留在详情底部。
+- [最终幻想：共鸣截图集](https://www.xboxachievements.com/game/final-fantasy-resonance/screenshots/)的纵向导航与角色信息分区适合整备页。项目为单人冒险，完整角色面板由玩家按需打开。
+
+使用公开截图资料研究界面层级，未将参考游戏截图或资产打包进游戏。

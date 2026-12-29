@@ -187,11 +187,28 @@ export function villageScene(): Scene {
       ctx.fillStyle = mix(c0, c1, (y - y0) / (y1 - y0))
       ctx.fillRect(0, y, w, 1)
     }
-    const halo = ctx.createRadialGradient(304, 44, 6, 304, 44, 30)
-    halo.addColorStop(0, 'rgba(239,231,207,0.2)')
+    // Broad twilight glow and a narrow moon halo sit behind the pixel silhouettes.
+    const twilight = ctx.createRadialGradient(183, 121, 4, 183, 121, 118)
+    twilight.addColorStop(0, '#ffb77fbd')
+    twilight.addColorStop(.45, '#edab8644')
+    twilight.addColorStop(1, '#ebafa000')
+    ctx.fillStyle = twilight
+    ctx.fillRect(0, 0, w, horizon)
+    const haze = seeded(310)
+    for (let i = 0; i < 42; i++) {
+      const x = Math.floor(haze() * w)
+      const y = 57 + Math.floor(haze() * 49)
+      ctx.fillStyle = i % 3 ? '#fff1d20c' : '#fed1a514'
+      ctx.fillRect(x, y, 6 + Math.floor(haze() * 44), 1)
+      ctx.fillRect(x + 4, y - 1, 3 + Math.floor(haze() * 14), 1)
+    }
+    ctx.save()
+    ctx.translate(-105, 0)
+    const halo = ctx.createRadialGradient(304, 44, 6, 304, 44, 48)
+    halo.addColorStop(0, 'rgba(255,239,197,0.44)')
     halo.addColorStop(1, 'rgba(239,231,207,0)')
     ctx.fillStyle = halo
-    ctx.fillRect(274, 14, 60, 60)
+    ctx.fillRect(256, -4, 96, 96)
     disc(ctx, 305, 45, 11, '#d6cbaa')
     disc(ctx, 303, 43, 11, '#efe7cf')
     ctx.fillStyle = '#ddd2b0'
@@ -203,6 +220,7 @@ export function villageScene(): Scene {
     ]) {
       ctx.fillRect(x, y, 2, 2)
     }
+    ctx.restore()
   })
 
   const fore = layer(w, h, (ctx) => {
@@ -216,6 +234,8 @@ export function villageScene(): Scene {
         ctx.fillRect(x, y, 1, 1)
       }
     }
+    ridge(x => 100 + 10 * Math.sin(x / 24) + 4 * Math.sin(x / 6) + 1.3 * Math.sin(x / 2.1), '#666877', '#9c8c8a')
+    ridge(x => 105 + 7 * Math.sin(x / 17) + 5 * Math.sin(x / 7.5) + 2 * Math.sin(x / 2.9), '#50576a', '#756f79')
     ridge((x) => 112 + 9 * Math.sin(x / 41) + 6 * Math.sin(x / 15.3 + 1.2) + 2 * Math.sin(x / 5.3), '#36485b', '#56697a')
     ridge((x) => 126 + 5 * Math.sin(x / 27 + 2.1) + 3 * Math.sin(x / 9.7), '#263947', '#3d5362')
     // A keep overlooking the valley, with amber slit windows.
@@ -288,6 +308,15 @@ export function villageScene(): Scene {
       ctx.fillStyle='#ffd16b'
       ctx.fillRect(x+3,159,2,4)
       glow(ctx,x+4,161,16,0.44)
+    }
+    // Frame the path with foreground pines; keep the centre clear for the traveler.
+    const grove = seeded(44)
+    for (const side of [0, 1]) {
+      for (let n = 0; n < 15; n++) {
+        const edge = Math.floor(grove() * 86)
+        pine(ctx, side ? w - edge : edge, 178 + Math.floor(grove() * 19),
+          Math.floor((108 - edge) * (.7 + grove() * .45)), '#091316')
+      }
     }
     // Fence
     ctx.fillStyle = '#241c1c'

@@ -172,4 +172,14 @@ section {
     display: none;
   }
 }
+
+.shop .good { border:0; border-bottom:1px solid #edd4aa47; border-radius:0; background:transparent; }
+.shop .text b { font:1.24rem var(--display); color:var(--gold-hi); }
+@media(min-width:900px) {
+  .shop { align-items:start; gap:2vw; padding-top:3vh; }
+  .shop section { max-height:100%; padding:1.35rem; }
+  .shop .section-title { font-size:1.45rem; }
+  .shop .good { padding-block:1rem; }
+}
+
 </style>

@@ -9,6 +9,7 @@ import { heroIcon, itemIcon, monsterIcon, uiIcon } from '../ui/icons'
 import { useController } from '../ui/use'
 import type { NodeView } from '../ui/controller'
 import Backdrop from './Backdrop.vue'
+import WorldScene from './WorldScene.vue'
 import BattleOverlay from './BattleOverlay.vue'
 import UtilBar from './UtilBar.vue'
 
@@ -213,6 +214,7 @@ function onKey(e: KeyboardEvent): void {
   if (busy.value || dying.value) return
   // Inside a battle the map keys sleep; the hand and the turn are the moves.
   if (battle.value) {
+    if (k === 'Enter' && e.target instanceof HTMLButtonElement) return
     if (k >= '1' && k <= '9') {
       e.preventDefault()
       c.quickCard(Number(k))
@@ -245,7 +247,8 @@ function onKey(e: KeyboardEvent): void {
 
 <template>
   <div class="screen" :inert="!!traveling" :class="{ battling: inBattle }">
-    <Backdrop :key="run?.dungeon" :kind="run?.dungeon === 'old_mine' ? 'mine' : 'forest'" />
+    <Backdrop v-if="run?.dungeon === 'old_mine'" kind="mine" />
+    <WorldScene v-else forest />
     <div v-if="!inBattle" class="map-shade" />
     <!-- The scrolling route strip: one node per layer, the boss on top. -->
     <div ref="hostEl" class="host">
@@ -278,7 +281,7 @@ function onKey(e: KeyboardEvent): void {
             @click="tapNode(n)"
           >
             <circle class="hit" r="9.5" />
-            <circle class="ring" r="6.8" />
+            <rect class="ring" x="-5.6" y="-5.6" width="11.2" height="11.2" rx="1" transform="rotate(45)" />
             <circle v-if="n.current" class="halo" r="9" />
             <image class="icon" :class="{ unknown: n.unknown }" :href="n.icon" x="-5" y="-5" width="10" height="10" />
             <text v-if="n.unknown && !n.done" class="mark" dy="0.35em">?</text>
@@ -515,8 +518,8 @@ function onKey(e: KeyboardEvent): void {
 /* ---------- map drawing ---------- */
 .edge path {
   fill: none;
-  stroke: #2e2840;
-  stroke-width: 1.4;
+  stroke: #b5ccce8f;
+  stroke-width: .65;
   stroke-linecap: round;
 }
 .edge.walked path {
@@ -543,9 +546,9 @@ function onKey(e: KeyboardEvent): void {
   fill: transparent;
 }
 .node .ring {
-  fill: #1c1728;
-  stroke: #4a3f66;
-  stroke-width: 1;
+  fill: #101d2eec;
+  stroke: #b6ced396;
+  stroke-width: .55;
   transition: filter 0.15s ease, stroke 0.15s ease;
 }
 .node .icon {
@@ -571,7 +574,7 @@ function onKey(e: KeyboardEvent): void {
 }
 .node.reach .ring {
   stroke: var(--gold);
-  stroke-width: 1.6;
+  stroke-width: .85;
   filter: drop-shadow(0 0 2px rgba(224, 180, 92, 0.9));
 }
 .node.reach .icon {
@@ -597,7 +600,7 @@ function onKey(e: KeyboardEvent): void {
 }
 .node.current .ring {
   stroke: var(--gold-hi);
-  stroke-width: 1.6;
+  stroke-width: .85;
 }
 .node.current .halo {
   fill: none;
@@ -1083,7 +1086,7 @@ function onKey(e: KeyboardEvent): void {
     opacity: 0;
   }
 }
-.edge.chosen path { stroke: var(--gold-hi); stroke-width: 1.4; stroke-dasharray: 3 1; }
+.edge.chosen path { stroke: var(--gold-hi); stroke-width: .65; stroke-dasharray: 3 1; }
 @media (prefers-reduced-motion: reduce) {
   .hero .hero-sprite, .node.current .halo { animation: none; }
 }
@@ -1097,7 +1100,7 @@ function onKey(e: KeyboardEvent): void {
   position: absolute;
   inset: 0;
   background: linear-gradient(#090817cc, #0d0e2055 40%, #090817dd),
-    radial-gradient(ellipse 290px 100% at center, #080a19aa, transparent);
+    radial-gradient(ellipse 340px 100% at center, #070f1edb, #08132236);
 }
 @media (max-width: 460px) {
   .top { gap: 2px; padding-inline: 4px; }
@@ -1109,5 +1112,21 @@ function onKey(e: KeyboardEvent): void {
 .sheet, .loot-sheet { backdrop-filter: blur(1px); border-color: #cad5df80; }
 @media (prefers-reduced-motion: reduce) {
   .sheet-backdrop, .sheet { animation: none; }
+}
+
+.screen .status, .screen .hintbar, .screen .prompt { background:var(--glass); border-block:1px solid var(--line-hi); border-radius:0; }
+.where b { font-family:var(--display); }
+.screen .sheet { background:linear-gradient(120deg,#13100ef7,#29231fe6); border-block:1px solid #e6c694b0; }
+@media(min-width:960px) and (min-height:600px) {
+  .screen .top { padding:2.5vh 3vw; }
+  .screen .status { width:20rem; padding:1rem; }
+  .where b { font-size:1.3rem; }
+  .screen .sheet-backdrop { justify-content:flex-end; align-items:center; padding-right:3vw; }
+  .screen .sheet { width:30vw; padding:1.5rem; }
+  .screen .bottom { padding-inline:2vw; }
+}
+
+@media(max-width:640px) and (min-height:500px) {
+  .screen.battling :deep(.forest) { bottom:42%; background-size:118dvh auto; }
 }
 </style>

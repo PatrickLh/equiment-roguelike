@@ -238,6 +238,13 @@ export class Controller {
   readonly levels = reactive({ ...defaultLevels })
   readonly muted = ref(false)
   readonly help = ref(false)
+  readonly systemPage = ref<'guide' | 'sound' | 'keys' | 'rules'>('guide')
+
+  openSystem(page: typeof this.systemPage.value): void {
+    this.systemPage.value = page
+    this.help.value = true
+  }
+
   readonly tab = ref('home')
   readonly overlay = reactive({ on: false, title: '', sub: '', tone: 'dark' as Tone })
   readonly audio = new AudioEngine()

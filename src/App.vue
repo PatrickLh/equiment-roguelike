@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import BattleEffects from './components/BattleEffects.vue'
-import Backdrop from './components/Backdrop.vue'
+import WorldScene from './components/WorldScene.vue'
 import HelpModal from './components/HelpModal.vue'
 import ResultScreen from './components/ResultScreen.vue'
 import RouteScreen from './components/RouteScreen.vue'
@@ -25,7 +25,7 @@ function onKey(e: KeyboardEvent): void {
   c.unlock()
   if (e.key === '?' || e.key === 'F1') {
     e.preventDefault()
-    help.value = !help.value
+    c.openSystem('keys')
   } else if (e.key === 'Escape' && help.value) {
     help.value = false
   }
@@ -47,7 +47,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Backdrop v-if="screen !== 'dungeon'" class="landscape" />
+  <WorldScene v-if="screen !== 'dungeon'" />
   <div v-if="screen !== 'dungeon'" class="shade" />
   <main class="stage">
     <TitleScreen v-if="screen === 'title'" />
@@ -76,7 +76,6 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
 }
-.landscape { filter: saturate(.88) brightness(1.08); }
 .shade {
   position: absolute;
   inset: 0;
@@ -197,5 +196,10 @@ onBeforeUnmount(() => {
     opacity: 0;
     transform: translateY(12px);
   }
+}
+@media(max-width:640px) {
+  .stage:has(.battle) ~ .toasts { top: 6rem; }
+  .stage:has(.battle) ~ .toasts .toast { font-size:.8rem; }
+  .stage:has(.battle) ~ .toasts .toast:not(:last-child) { display:none; }
 }
 </style>

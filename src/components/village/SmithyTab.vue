@@ -33,8 +33,18 @@ const result = ref<Item | null>(null)
 const smith = computed(() => c.v.smithing)
 const learned = computed(() => c.v.blueprints.map((id) => BLUEPRINTS[id]).filter((b): b is BlueprintDef => !!b))
 const filter = ref<SlotType | ''>('')
-const visible = computed(() => learned.value.filter(bp => !filter.value || bp.slot === filter.value))
+const ledger = ref<HTMLDialogElement>()
+const trading = ref(false)
+const catalog = computed(() => trading.value ? exchange.value : learned.value)
+const visible = computed(() => catalog.value.filter(bp => !filter.value || bp.slot === filter.value))
 const selected = computed(() => visible.value.find(bp => bp.id === picked.value) ?? visible.value[0] ?? null)
+function cyclePlan(id: string, step: number) {
+  const index = visible.value.findIndex(bp => bp.id === id)
+  const next = (index + step + visible.value.length) % visible.value.length
+  picked.value = visible.value[next].id
+  planList.value?.querySelectorAll<HTMLButtonElement>('.bp')[next]?.focus()
+}
+const planList = ref<HTMLElement>()
 function sources(id: string): string {
   return DUNGEON_LIST.flatMap(d => {
     const names = [...d.monsters.map(m => m.id), d.elite, d.boss]
@@ -61,6 +71,17 @@ const exchange = computed(() => exchangeable(c.v).map((id) => BLUEPRINTS[id]).fi
 const canExchange = computed(() => c.v.pages >= PAGES_PER_BLUEPRINT)
 const again = computed(() => !!selected.value && canAfford(c.v.bag, selected.value.cost))
 
+function chooseCatalog(value: boolean) {
+  trading.value = value
+  filter.value = ''
+}
+function redeem(id: string) {
+  c.exchangePages(id)
+  if (c.v.blueprints.includes(id)) {
+    picked.value = id
+    chooseCatalog(false)
+  }
+}
 function craft(): void {
   if (selected.value) result.value = c.craft(selected.value.id)
 }
@@ -74,6 +95,12 @@ function scrap(item: Item): void {
 
 <template>
   <div class="smith">
+    <header class="smith-title">
+      <h1>铁匠铺</h1>
+      <button class="ledger-link" @click="ledger?.showModal()">锻造 Lv.{{ smith.level }}　·　材料袋 〉</button>
+    </header>
+    <dialog ref="ledger" class="ledger" @keydown.stop aria-label="锻造与材料">
+      <button class="btn sm" @click="ledger?.close()">关闭</button>
     <div class="metrics">
       <div class="metric panel">
         <img class="px" :src="uiIcon('anvil')" alt="">
@@ -105,17 +132,34 @@ function scrap(item: Item): void {
       </div>
     </div>
 
+    <footer class="bag panel">
+      <h3 class="section-title">材料袋</h3>
+      <span v-for="m in bag" :key="m.id" class="chip">
+        <img class="px" :src="materialIcon(m.id)" alt="">{{ m.name }} <b>{{ c.v.bag[m.id] ?? 0 }}</b>
+      </span>
+      <span v-if="!bag.length" class="dim small">空的。去副本里收集材料吧。</span>
+    </footer>
+
+    </dialog>
     <div class="cols">
-      <aside class="list panel scroll">
-        <h3 class="section-title">锻造图纸 <em>{{ learned.length }}</em></h3>
-        <select v-if="learned.length > 1" v-model="filter" aria-label="按装备部位筛选">
+      <aside ref="planList" class="list panel scroll">
+        <nav aria-label="图纸来源">
+          <button :aria-pressed="!trading" @click="chooseCatalog(false)">已学图纸 {{ learned.length }}</button>
+          <button :aria-pressed="trading" @click="chooseCatalog(true)">残页兑换 {{ c.v.pages }}/{{ PAGES_PER_BLUEPRINT }}</button>
+        </nav>
+        <select v-if="catalog.length > 1" v-model="filter" aria-label="按装备部位筛选">
           <option value="">全部部位</option>
-          <option v-for="slot in SLOT_TYPES" :key="slot" :value="slot" :disabled="!learned.some(bp => bp.slot === slot)">{{ slotName[slot] }}</option>
+          <option v-for="slot in SLOT_TYPES" :key="slot" :value="slot" :disabled="!catalog.some(bp => bp.slot === slot)">{{ slotName[slot] }}</option>
+        </select>
+        <select v-if="visible.length > 1" class="compact-pick" :value="selectedId" aria-label="选择锻造图纸"
+          @change="picked = ($event.target as HTMLSelectElement).value">
+          <option v-for="bp in visible" :key="bp.id" :value="bp.id">{{ bp.name }}</option>
         </select>
         <button
           v-for="bp in visible"
           :key="bp.id"
           class="bp"
+          @keydown.down.prevent="cyclePlan(bp.id,1)" @keydown.up.prevent="cyclePlan(bp.id,-1)"
           :aria-pressed="bp.id === selectedId"
           :class="{ active: bp.id === selectedId }"
           @click="picked = bp.id"
@@ -125,24 +169,9 @@ function scrap(item: Item): void {
             <b>{{ bp.name }}</b>
             <small>{{ slotName[bp.slot] }} · {{ tierName(bp.tier) }}</small>
           </span>
-          <i v-if="canAfford(c.v.bag, bp.cost)" class="ready" title="材料足够，可以打造" />
+          <i v-if="!trading && canAfford(c.v.bag, bp.cost)" class="ready" title="材料足够，可以打造" />
         </button>
-        <p v-if="!learned.length" class="dim small">还没有学会任何图纸。</p>
-
-        <template v-if="exchange.length">
-          <h3 class="section-title gap">
-            <img class="px" :src="uiIcon('page')" alt="">残页兑换
-            <em>{{ c.v.pages }} / {{ PAGES_PER_BLUEPRINT }}</em>
-          </h3>
-          <div v-for="bp in exchange" :key="bp.id" class="bp locked">
-            <span class="tile plain"><img class="px" :src="blueprintIcon(bp.id)" alt=""></span>
-            <span class="text">
-              <b>{{ bp.name }}</b>
-              <small>{{ slotName[bp.slot] }} · {{ tierName(bp.tier) }}</small>
-            </span>
-            <button class="btn sm" :disabled="!canExchange" @click="c.exchangePages(bp.id)">兑换</button>
-          </div>
-        </template>
+        <p v-if="!visible.length" class="muted">{{ trading ? '没有待兑换的图纸' : '尚未学会图纸' }}</p>
       </aside>
 
       <section v-if="selected" :key="selected.id" class="detail panel">
@@ -160,18 +189,6 @@ function scrap(item: Item): void {
 
           </header>
 
-          <h3 class="section-title">材料</h3>
-          <div class="needs">
-            <span v-for="m in needs" :key="m.id" class="chip" :class="{ lack: !m.ok }">
-              <img class="px" :src="m.icon" alt="">{{ m.name }}
-              <b :class="m.ok ? 'good' : 'bad'">{{ m.have }}</b>/{{ m.need }}
-            </span>
-            <span v-if="!needs.length" class="dim small">不需要材料</span>
-          </div>
-
-          <p v-for="m in needs.filter(n => !n.ok)" :key="m.id" class="missing">
-            还缺 {{ m.need - m.have }} 个{{ m.name }} · {{ sources(m.id) || '远征收集' }}
-          </p>
           <div class="facts">
             <section>
               <h3 class="section-title">基础属性</h3>
@@ -201,11 +218,29 @@ function scrap(item: Item): void {
             </section>
           </div>
 
+          <section class="materials">
+            <h3 class="section-title">材料</h3>
+            <div class="needs">
+              <span v-for="m in needs" :key="m.id" class="chip" :class="{ lack: !m.ok }">
+                <img class="px" :src="m.icon" alt="">{{ m.name }}
+                <span class="quantity"><b :class="m.ok ? 'good' : 'bad'">{{ m.have }}</b> / {{ m.need }}</span>
+              </span>
+              <span v-if="!needs.length" class="dim small">不需要材料</span>
+            </div>
+
+            <p v-for="m in needs.filter(n => !n.ok)" :key="m.id" class="missing">
+              还缺 {{ m.need - m.have }} 个{{ m.name }} · {{ sources(m.id) || '远征收集' }}
+            </p>
+          </section>
           <p class="rule">
-            <img class="px s16" :src="uiIcon('crit')" alt="">每次打造最多 4 条稀有词条；插槽 0 – 6 个，数量随机，词条和技能都能镶。
+            <img class="px s16" :src="uiIcon('crit')" alt="">随机生成 0–6 个插槽，最多 4 条稀有词条。
           </p>
         </div>
-        <div class="actions">
+        <div v-if="trading" class="actions">
+          <span>残页 {{ c.v.pages }} / {{ PAGES_PER_BLUEPRINT }}</span>
+          <button class="btn primary" :disabled="!canExchange" @click="redeem(selected.id)">兑换图纸</button>
+        </div>
+        <div v-else class="actions">
           <span class="xp small">
             <img class="px s16" :src="tileIcon('stairs')" alt="">锻造经验 +{{ xpForCraft(c.state.value, selected.id) }}<template v-if="!crafted">（首次）</template>
           </span>
@@ -216,355 +251,122 @@ function scrap(item: Item): void {
       </section>
       <section v-else class="detail panel empty">
         <img class="px s64" :src="uiIcon('anvil')" alt="">
-        <p>铁匠铺的炉火正旺，可你还没有图纸。</p>
+        <p>{{ trading ? '已兑换全部可用图纸' : '尚未学会图纸' }}</p>
         <p class="muted small">图纸来自首次通关、精英怪和宝箱。先去「出发」看看迷雾森林。</p>
       </section>
     </div>
-
-    <footer class="bag panel">
-      <h3 class="section-title">材料袋</h3>
-      <span v-for="m in bag" :key="m.id" class="chip">
-        <img class="px" :src="materialIcon(m.id)" alt="">{{ m.name }} <b>{{ c.v.bag[m.id] ?? 0 }}</b>
-      </span>
-      <span v-if="!bag.length" class="dim small">空的。去副本里收集材料吧。</span>
-    </footer>
 
     <CraftModal v-if="result" :item="result" :again="again" @close="result = null" @scrap="scrap" @more="craft" />
   </div>
 </template>
 
 <style scoped>
-.smith {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 0.55rem;
-  height: 100%;
-  min-height: 0;
+.smith { height:100%; display:grid; grid-template-rows:auto minmax(0,1fr); gap:clamp(.6rem,2.6vh,2rem); }
+.smith-title,.actions,.lines li,.head,.bp,.needs,.skill,.metric,.bag,.rule,.xp { display:flex; align-items:center; gap:.65rem; }
+.smith-title { justify-content:space-between; border-bottom:1px solid; border-image:linear-gradient(90deg,#edd5a599,transparent 80%) 1; padding-bottom:.6rem; }
+h1 { font:500 clamp(1.65rem,3vw,3.2rem) var(--display); letter-spacing:.18em; }
+.ledger-link { min-height:40px; color:#ffe7b5; }
+.cols { display:grid; grid-template-columns:minmax(16rem,32%) minmax(0,1fr); gap:1.25rem; min-height:0; grid-template-rows:minmax(0,1fr); }
+.list,.detail { min-width:0; max-height:100%; align-self:start; padding:1.25rem; border:0; border-block:1px solid #e8d8b976; background:var(--glass); box-shadow:none; }
+.list nav { display:flex; gap:.3rem; margin-bottom:1rem; }
+.list nav button { flex:1; color:var(--muted); font:1.05rem var(--display); padding-block:.5rem; }
+.list nav [aria-pressed=true] { color:var(--ink); text-shadow:none; background:#cccabe; }
+select { background:#27221e; border:1px solid #fff3; color:var(--text); font:inherit; padding:.45rem; width:100%; margin-bottom:.5rem; }
+.compact-pick { display:none; }
+.bp { width:100%; padding:.5rem; text-align:left; border:1px solid transparent; }
+.bp:is(:hover,.active) { background:var(--selection); color:var(--ink); text-shadow:none; --muted:#534a3e; border-color:transparent; }
+.bp b { font:1.12rem var(--font); }
+.bp small { display:block; color:var(--muted); }
+.bp .tile { background:none; border:0; box-shadow:none; width:2.6rem; height:2.6rem; }
+.ready { margin-left:auto; height:.55rem; width:.55rem; background:#9fe7c5; transform:rotate(45deg); box-shadow:0 0 7px #9fe7c5; }
+.detail { display:grid; grid-template-rows:minmax(0,1fr) auto; gap:1rem; }
+.description { min-width:0; padding-right:.3rem; }
+.head { border-bottom:1px solid #e0c69255; padding-bottom:.8rem; }
+.big { width:4.2rem; height:4.2rem; flex:none; background:radial-gradient(#c2925255,transparent); border:1px solid #e7d2a58a; }
+h2 { font:1.8rem var(--display); letter-spacing:.08em; }
+h2 .tag { font:.86rem var(--font); color:#e7cf99; vertical-align:middle; }
+.section-title { margin:1rem 0 .45rem; font:1.12rem var(--display); }
+.section-title::after { content:''; height:1px; flex:1; background:linear-gradient(90deg,#ecd2a867,transparent); }
+.section-title em,.hint,.rule { font: .88rem/1.6 var(--font); color:#c7c6c5; }
+.needs,.bag,.actions { flex-wrap:wrap; }
+.missing { color:#ffda99; margin-top:.25rem; }
+.facts { display:grid; grid-template-columns:1fr 1fr; column-gap:1.5rem; }
+.facts section:last-child { grid-column:1/-1; }
+.lines b { margin-left:auto; color:var(--good); }
+.skill { margin-bottom:.45rem; }
+.rule { margin-top:.7rem; }
+.actions { justify-content:space-between; border-top:1px solid #e4cb9754; padding-top:.8rem; }
+.xp { color:var(--gold); }
+.ledger { width:min(90vw,32rem); max-height:86dvh; margin:auto; padding:1rem; color:var(--text); background:#101925f7; border:1px solid #d8bd89; }
+.ledger::backdrop { background:#04081490; }
+.ledger > button { display:block; margin:0 0 .7rem auto; }
+.ledger .panel { padding:.8rem; background:none; border:0; border-top:1px solid #fff3; box-shadow:none; }
+.metric img { width:2.5rem; }
+.metric small:last-child { display:block; color:var(--muted); }
+.metric b { margin-left:.6rem; }
+.bag h3 { width:100%; }
+@media(max-width:940px),(max-height:680px) {
+  .cols { grid-template-columns:minmax(16rem,34%) minmax(0,1fr); gap:1rem; }
+  .list,.detail { padding:.75rem; }
+  .section-title { margin:.5rem 0 .2rem; }
+  .detail,.smith { gap:.45rem; }
+  .actions,.smith-title { padding-block:.25rem; }
 }
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
+@media(max-width:660px) {
+  .cols { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); gap:.4rem; }
+  .list { display:flex; flex-wrap:wrap; padding:.3rem; gap:.25rem; }
+  .list nav { width:100%; margin:0; }
+  .list select { flex:1; min-width:0; margin:0; }
+  .compact-pick { display:block; }
+  .list nav { width:100%; }
+  .list .bp { display:none; }
+  .actions { gap:.3rem; }
+  .actions .btn { padding:.35rem .6rem; font-size:1rem; }
+  .xp { font-size:.82rem; gap:.2rem; }
+  .facts { column-gap:.7rem; }
+  .head { padding-bottom:.4rem; }
+  .big { width:3.2rem; height:3.2rem; }
+  h2 { font-size:1.45rem; }
 }
-.metric {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-  padding: 0.3rem 0.6rem 0.3rem 0.45rem;
-}
-.metric > div {
-  /* Long hint lines must ellipsize inside the flex row, not push it wide. */
-  min-width: 0;
-  flex: 1;
-}
-.metric > .px {
-  width: 2.3rem;
-  height: 2.3rem;
-}
-.metric small {
-  display: block;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 0.74rem;
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.metric b {
-  font-size: 1.05rem;
-  line-height: 1.2;
-}
-
-.cols {
-  display: grid;
-  grid-template-columns: minmax(10.5rem, 14.5rem) minmax(0, 1fr);
-  gap: 0.55rem;
-  min-height: 0;
-}
-.list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  min-height: 0;
-  padding: 0.5rem;
-}
-.section-title em {
-  color: var(--muted);
-  font-size: 0.86em;
-  font-style: normal;
-  font-weight: 400;
-}
-.section-title.gap {
-  margin-top: 0.7rem;
-}
-.bp {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 0.25rem 0.35rem;
-  border: 1px solid transparent;
-  border-radius: 0;
-  text-align: left;
-  transition: background 0.15s ease, border-color 0.15s ease;
-}
-button.bp:hover {
-  background: rgba(255, 255, 255, 0.05);
-}
-.bp.active {
-  border-color: #b88a3a;
-  background: linear-gradient(180deg, rgba(224, 180, 92, 0.16), rgba(224, 180, 92, 0.05));
-}
-.bp .tile {
-  width: 2.3rem;
-  height: 2.3rem;
-}
-.bp .text {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-}
-.bp b {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bp small {
-  color: var(--muted);
-  font-size: 0.76rem;
-}
-.bp.locked b {
-  color: var(--muted);
-}
-.ready {
-  position: absolute;
-  top: 0.3rem;
-  left: 1.9rem;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: var(--good);
-  box-shadow: 0 0 0 2px var(--panel), 0 0 6px var(--good);
-}
-
-.detail {
-  display: grid;
-  gap: 0.55rem;
-  align-content: start;
-  min-height: 0;
-  padding: 0.7rem 0.8rem 0.5rem;
-}
-.head {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-}
-.big {
-  width: 3.8rem;
-  height: 3.8rem;
-}
-.big :deep(.px) {
-  width: 80%;
-  height: 80%;
-}
-h2 {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.4em;
-  font-size: 1.2rem;
-  line-height: 1.3;
-}
-.facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-  gap: 0.5rem 1rem;
-}
-.lines {
-  display: grid;
-  gap: 0.1rem;
-}
-.lines li {
-  display: flex;
-  align-items: center;
-  gap: 0.35em;
-}
-.lines b {
-  margin-left: auto;
-  color: var(--good);
-}
-.hint {
-  margin-top: 0.25rem;
-  color: var(--dim);
-  font-size: 0.78rem;
-}
-.body {
-  font-size: 0.9rem;
-}
-.skill {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.4rem;
-  margin-bottom: 0.3rem;
-  font-size: 0.9rem;
-}
-.skill b {
-  display: flex;
-  align-items: center;
-  gap: 0.4em;
-}
-.skill p {
-  color: var(--muted);
-}
-.rule {
-  display: flex;
-  align-items: center;
-  gap: 0.4em;
-  padding: 0.3rem 0.55rem;
-  border-left: 2px solid var(--line-hi);
-  color: var(--muted);
-  font-size: 0.84rem;
-}
-.needs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-.actions {
-
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
-  margin-top: 0.2rem;
-  padding: 0.45rem 0;
+@media(max-height:510px) {
+  .smith-title h1 { font-size:1.25rem; }
+  .ledger-link { min-height:30px; }
+  .smith-title { padding:0; }
+  .detail { padding:.5rem; }
+  .actions { padding:0; }
+  .actions .btn { padding:.25rem; }
 
 }
-.xp {
-  display: flex;
-  align-items: center;
-  gap: 0.3em;
-  color: var(--gold);
-}
-.empty {
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 0.4rem;
-  text-align: center;
-}
-.bag {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 2.5rem;
-  padding: 0.3rem 0.55rem;
-}
-.bag .section-title {
-  margin: 0 0.3rem 0 0;
-}
-select {
-  flex: none;
-  padding: 6px;
-  border: 1px solid var(--line-hi);
-  background: var(--panel-3);
-  color: var(--text);
-  font: inherit;
-}
-.missing { color: var(--gold-hi); font-size: 0.92rem; }
 
-.bag { max-height: 5rem; overflow: auto; }
-@media (max-width: 620px), (max-height: 480px) {
-  .metric small:last-child, .metric .bar { display: none; }
-  .metric > .px { width: 20px; height: 20px; }
-  .metric { padding: 4px; gap: 4px; }
-  .metric small { font-size: 11px; }
-  .bag { max-height: 3rem; }
+.description .body,.skill p { font:1.16rem/1.55 var(--display); }
+.quantity { margin-left:auto; }
+@media(min-width:941px) and (min-height:570px) {
+  .smith { gap:1.6vh; }
+  .smith-title { border-image:none; border-color:var(--line-hi); }
+  h1 { font-size:2.1rem; }
+  .list,.detail { padding:0; border:0; }
+  .list nav { gap:0; margin:0; }
+  .list nav button { font:1rem var(--font); padding-block:.8rem; }
+  .list select { margin:0; border-inline:0; background:#231e1db0; }
+  .bp { position:relative; padding:.6rem .65rem .6rem 1.65rem; border-bottom:1px solid var(--line); }
+  .bp.active::before { content:''; position:absolute; left:.25rem; width:1.12rem; height:1.12rem; background:var(--pointer); filter:drop-shadow(0 0 1px #302213); }
+  .bp .tile { width:2rem; height:2rem; }
+  .ready { background:#497f68; border:1px solid #234434; box-shadow:none; }
+  .detail { gap:0; }
+  .head { padding:.8rem 1rem; }
+  .head h2 { font-size:1.75rem; }
+  .description { padding:0; display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:1rem; align-content:start; }
+  .head,.rule { grid-column:1/-1; }
+  .facts { display:contents; }
+  .facts section:last-child { grid-column:1; }
+  .section-title { margin:0 0 .5rem; padding:.25rem .65rem; color:var(--ink); background:#d8d5c7c9; text-shadow:none; font:1.06rem var(--font); }
+  .section-title::after { display:none; }
+  .section-title em { color:#403833; }
+  .lines li,.needs .chip { border:none; border-bottom:1px solid var(--line); padding:.35rem .65rem; }
+  .hint,.body,.skill,.missing,.rule { padding-inline:.65rem; }
+  .needs { display:grid; gap:0; }
+  .needs .chip { background:none; font-size:1.04rem; }
+  .actions { padding:.8rem; }
+  .rule { margin:0; padding-block:.65rem; }
 }
-@media (max-width: 620px) {
-  .cols { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
-  .list { flex-direction: row; align-items: center; overflow-x: auto; padding: 4px; }
-  .list > * { flex: none; white-space: nowrap; }
-  .list .section-title { display: none; }
-  .bp { width: auto; min-width: 9rem; }
-  .actions .btn { padding: 0.4rem; font-size: 1rem; }
-  .detail { padding: 0.5rem; }
-}
-
-
-.smith { grid-template-areas: "work" "stats" "bag"; grid-template-rows: minmax(0, 1fr) auto auto; }
-.cols { grid-area: work; }
-.metrics { grid-area: stats; }
-.bag { grid-area: bag; }
-.smith .metric, .smith .bag {
-  background: linear-gradient(90deg, #110d0fb3, #20191b70);
-  border: 0;
-  border-top: 1px solid #e4d8be5c;
-  box-shadow: none;
-}
-.list, .detail {
-  border: 8px solid transparent;
-  border-image: var(--corners) 10;
-  background: var(--glass);
-  box-shadow: inset 0 0 0 1px #eee6d570, 0 5px 20px #09060a36;
-}
-.detail:not(.empty) { grid-template-rows: minmax(0, 1fr) auto; }
-.description { display: grid; gap: .55rem; align-content: start; padding-right: .3rem; }
-@media (min-width: 900px) {
-  .description .facts { grid-template-columns: 1fr 1fr; }
-  .facts section:last-child { grid-column: 1 / -1; }
-}
-.head { padding-bottom: .7rem; border-bottom: 1px solid #e2d6bc80; }
-h2 { font: 400 1.8rem/1.35 var(--display); letter-spacing: .1em; }
-h2 .tag { font: .82rem/1.5 var(--font); letter-spacing: 0; }
-.section-title { font: 500 1.07rem/1.35 var(--display); color: #ebddbf; }
-.section-title::after {
-  content: ''; height: 1px; flex: 1;
-  background: linear-gradient(90deg,#e8d6ac73,transparent);
-}
-.bp { border-bottom-color: #e4e6ec25; padding: .4rem .55rem; }
-.bp b { font: 500 1.12rem/1.4 var(--display); letter-spacing: .06em; }
-.bp.active {
-  background: var(--selection);
-  border-color: #d6eeffbd;
-  box-shadow: inset 0 0 10px #b1e4ff33;
-}
-.bp.active::before {
-  content: ''; width: 7px; height: 7px; position: absolute; left: -4px;
-  background: #eafaff; box-shadow: 0 0 9px #a5e5ff; transform: rotate(45deg);
-}
-.facts { grid-template-columns: 1fr; gap: .7rem; }
-.body, .skill { font-size: 1rem; line-height: 1.55; }
-.hint, .rule { font-size: .88rem; }
-.actions {
-  background: transparent;
-  border-top: 1px solid #e0d5bf66;
-  padding: .5rem;
-}
-@media (min-width: 900px) and (min-height: 520px) {
-  .smith { padding: 2vh 1vw 0; gap: 1.4vh; }
-  .cols {
-    grid-template-columns: clamp(19rem, 26vw, 27rem) clamp(30rem, 38vw, 40rem);
-    justify-content: space-between;
-    align-items: start;
-    min-height: 0;
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .list, .detail { max-height: 100%; padding: .65rem .85rem; }
-  .list { margin-top: 1vh; max-height: calc(100% - 1vh); }
-  .metrics { gap: 0; }
-  .metric { padding-inline: 1.5rem; }
-  .metric small:first-child { display: inline; margin-right: 1em; font: 1rem var(--display); color: var(--gold-hi); }
-  .metric .bar { display: inline-block; width: 25%; margin-left: .8rem; }
-}
-@media (max-width: 620px) {
-  .smith { padding: 4px; }
-  .list, .detail { outline: none; }
-  .actions { padding: .25rem; }
-  .xp { flex: 1; }
-}
-
 </style>

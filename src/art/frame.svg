@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="80" height="80">
+  <g id="corner" stroke="#e8d6ac" fill="none">
+    <path d="M4 30V15L15 4H30M8 30V18L18 8H30" opacity=".62"/>
+    <path d="M2 2l12 4-8 8zM4 19l-2 4 2 4 2-4zM19 4l4-2 4 2-4 2z" fill="#be945b"/>
+    <path d="M10 21Q10 10 21 10Q13 13 10 21Z" fill="#f8ebc8"/>
+  </g>
+  <use href="#corner" transform="rotate(90 40 40)"/>
+  <use href="#corner" transform="rotate(180 40 40)"/>
+  <use href="#corner" transform="rotate(270 40 40)"/>
+  <path d="M30 4H50M30 76H50M4 30V50M76 30V50" stroke="#d9c7a2" opacity=".65"/>
+  <path d="M30 8H50M30 72H50M8 30V50M72 30V50" stroke="#d9c7a2" opacity=".28"/>
+</svg>

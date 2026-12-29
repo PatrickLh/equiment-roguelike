@@ -6,10 +6,9 @@ import { itemSkills, traitOf } from '../core/items'
 import { SLOT_NAMES, SLOT_TYPES } from '../core/types'
 import type { SlotType } from '../core/types'
 import { canAfford, salvageCapOf } from '../core/village'
-import { blueprintIcon, heroIcon, itemIcon, skillIcon, slotIcon, tileIcon, uiIcon } from '../ui/icons'
+import { blueprintIcon, heroIcon, itemIcon, skillIcon, slotIcon, uiIcon } from '../ui/icons'
 import { statIcon } from '../ui/format'
 import { useController, view } from '../ui/use'
-import Backdrop from './Backdrop.vue'
 import UtilBar from './UtilBar.vue'
 import DepartTab from './village/DepartTab.vue'
 import GearTab from './village/GearTab.vue'
@@ -20,17 +19,18 @@ import StoreTab from './village/StoreTab.vue'
 const c = useController()
 const { tab } = c
 
-const TABS: { id: string; name: string; icon: string }[] = [
-  { id: 'smith', name: '铁匠铺', icon: uiIcon('anvil') },
-  { id: 'gear', name: '装备与技能', icon: slotIcon('armor') },
-  { id: 'store', name: '仓库', icon: tileIcon('chest') },
-  { id: 'shop', name: '商店', icon: itemIcon('gold') },
-  { id: 'depart', name: '出发', icon: tileIcon('portal0') },
+const TABS: { id: string; name: string }[] = [
+  { id: 'smith', name: '铁匠铺' },
+  { id: 'gear', name: '装备' },
+  { id: 'store', name: '仓库' },
+  { id: 'shop', name: '商店' },
+  { id: 'depart', name: '出发' },
 ]
 const PANELS: Record<string, Component> = { smith: SmithyTab, gear: GearTab, store: StoreTab, shop: ShopTab, depart: DepartTab }
 const panel = computed(() => PANELS[tab.value] ?? SmithyTab)
 
 const readyCount = computed(() => c.v.blueprints.filter(id => canAfford(c.v.bag, BLUEPRINTS[id].cost)).length)
+const profile = ref<HTMLDialogElement>()
 const places = ref<HTMLElement>()
 const cursor = ref<number>()
 const current = computed(() => cursor.value ?? (readyCount.value ? 0 : TABS.length - 1))
@@ -53,7 +53,7 @@ function focusPlace(index: number) {
 }
 
 function movePlace(event: KeyboardEvent) {
-  const compact = matchMedia('(max-width: 680px), (max-height: 480px)').matches
+  const compact = matchMedia('(max-width: 680px), (max-height: 510px)').matches
   const step = compact ? 2 : 1
   const offsets: Record<string, number> = { ArrowUp: -step, ArrowDown: step, ArrowLeft: -1, ArrowRight: 1 }
   if (!(event.key in offsets)) return
@@ -73,9 +73,21 @@ function goHome() {
 function openPlace(index: number) {
   cursor.value = index
   tab.value = TABS[index].id
-  nextTick(() => activeTabs.value?.querySelector<HTMLButtonElement>('.active')?.focus({ preventScroll: true }))
+  nextTick(() => places.value?.querySelector<HTMLButtonElement>('.active')?.focus({ preventScroll: true }))
 }
-const activeTabs = ref<HTMLElement>()
+const home = computed(() => tab.value === 'home')
+const facility = computed(() => TABS.findIndex(t => t.id === tab.value))
+function selectPlace(index: number) {
+  if (home.value) openPlace(index)
+  else tab.value = TABS[index].id
+}
+function navigate(e: KeyboardEvent) {
+  if (home.value) return movePlace(e)
+  const step = ['ArrowDown', 'ArrowRight'].includes(e.key) ? 1 : ['ArrowUp', 'ArrowLeft'].includes(e.key) ? -1 : 0
+  if (!step) return
+  e.preventDefault()
+  openPlace((facility.value + step + TABS.length) % TABS.length)
+}
 const hero = computed(() => heroIcon('down', c.look.value.armor, c.look.value.helmet))
 const smith = computed(() => c.v.smithing)
 const xpPct = computed(() => `${Math.min(100, (100 * smith.value.xp) / smithXpToNext(smith.value.level))}%`)
@@ -112,6 +124,7 @@ const traits = computed(() => {
 
 // A worn slot opens on that item; an empty one goes to the warehouse, filtered to the slot.
 function openSlot(slot: SlotType): void {
+  profile.value?.close()
   const item = c.v.equip[slot]
   if (item) {
     view.gearUid = item.uid
@@ -125,40 +138,20 @@ function openSlot(slot: SlotType): void {
 </script>
 
 <template>
-  <div class="village" :class="{ atelier: tab === 'smith' }">
+  <div class="village" :class="{ plaza: tab === 'home' }" :data-page="tab">
     <header class="topbar">
-      <button class="brand" title="返回村庄广场" @click="goHome"><img class="px s24" :src="uiIcon('anvil')" alt="">铁匠村</button>
-      <span class="chip purse"><img class="px" :src="itemIcon('gold')" alt="">{{ c.v.gold }}</span>
-      <span class="spacer" />
+      <span class="purse"><svg viewBox="0 0 24 24" width="21" height="21" aria-label="金币">
+        <g stroke="currentColor" fill="none" stroke-width="1.4"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="7.6"/>
+        <path d="m12 6 4 6-4 6-4-6zM6 12h12"/></g>
+      </svg>{{ c.v.gold }}</span>
+      <button class="profile" aria-label="角色总览" @click="profile?.showModal()">角色总览</button>
       <UtilBar />
-      <button class="btn sm" @click="c.toTitle()">回到标题</button>
+      <button class="to-title" @click="c.toTitle()">标题</button>
     </header>
 
-    <section v-if="tab === 'home'" class="square" aria-label="铁匠村广场">
-      <div class="welcome">
-        <h1>铁匠村</h1>
-        <p v-if="!c.v.stats.runs && !readyCount">先去迷雾森林，赢下首战领取皮帽材料。</p>
-        <p v-else-if="c.v.apprenticeReward && !c.v.stats.crafts">狼皮已入库，去铁匠铺打造并穿上皮帽。</p>
-        <p v-else>{{ readyCount ? '材料齐了，有 ' + readyCount + ' 张图纸可以打造' : '远征收集材料，回村锻造装备' }}</p>
-      </div>
-      <img class="px traveler" :src="hero" alt="">
-      <nav ref="places" class="places" aria-label="村庄行动" @keydown="movePlace">
-        <div class="commands" :style="{ '--index': current }">
-          <i class="cursor" aria-hidden="true" />
-          <button v-for="(t, i) in TABS" :key="t.id" class="btn place"
-            :class="[t.id, { chosen: i === current }]"
-            @pointermove="current !== i && focusPlace(i)" @focus="cursor = i" @click="openPlace(i)">
-            <img class="px s24" :src="t.icon" alt="">{{ t.name }}
-            <small v-if="t.id === 'smith' && readyCount">{{ readyCount }} 可打造</small>
-          </button>
-        </div>
-        <p class="context"><span :key="current">{{ descriptions[current] }}</span></p>
-      </nav>
-    </section>
-    <div v-else class="body">
-      <aside v-if="tab !== 'smith'" class="hero panel">
+      <dialog ref="profile" class="hero panel" aria-label="角色总览" @keydown.stop @click.self="profile?.close()">
+        <button class="close btn sm" @click="profile?.close()">关闭</button>
         <div class="portrait">
-          <Backdrop kind="forge" />
           <img class="px face" :src="hero" alt="">
         </div>
         <div class="who">
@@ -193,464 +186,126 @@ function openSlot(slot: SlotType): void {
         <div v-if="traits.length" class="traits">
           <span v-for="(t, i) in traits" :key="i" class="trait"><img class="px s16" :src="t.icon" alt="">{{ t.name }}</span>
         </div>
-      </aside>
+      </dialog>
 
-      <section class="main">
-        <nav ref="activeTabs" class="tabs" aria-label="村庄设施" @keydown.esc="goHome">
-          <button v-for="t in TABS" :key="t.id" class="tab" :aria-pressed="tab === t.id" :class="{ active: tab === t.id }" @click="tab = t.id">
-            <img class="px" :src="t.icon" alt="">{{ t.name }}
-            <small v-if="t.id === 'smith' && readyCount" class="count" :title="readyCount + ' 张图纸可打造'">{{ readyCount }}</small>
-          </button>
-        </nav>
-        <div class="content"><component :is="panel" /></div>
-      </section>
-    </div>
+    <section class="main" :class="{ square:home }">
+      <nav ref="places" class="rail" :class="home ? 'places' : 'tabs'" aria-label="村庄菜单"
+        @keydown.esc="!home && goHome()" @keydown="navigate">
+        <h1>铁匠村</h1>
+        <button v-for="(t,i) in TABS" :key="t.id"
+          :class="[t.id, home ? 'place' : 'tab', { chosen:home && current === i, active:tab === t.id }]"
+          :aria-pressed="tab === t.id" @pointermove="home && current !== i && focusPlace(i)"
+          @focus="cursor=i" @click="selectPlace(i)">
+          {{ t.name }}
+          <small v-if="t.id === 'smith' && readyCount">{{ readyCount }}</small>
+        </button>
+      </nav>
+      <div v-if="home" class="encounter">
+        <aside class="speech">
+          <b>见习铁匠</b>
+          <p v-if="!c.v.stats.runs && !readyCount">先去迷雾森林，赢下首战领取皮帽材料。</p>
+          <p v-else-if="c.v.apprenticeReward && !c.v.stats.crafts">狼皮已入库，去铁匠铺打造并穿上皮帽。</p>
+          <p v-else>{{ readyCount ? '材料齐了，有 ' + readyCount + ' 张图纸可以打造。' : '远征收集材料，回村锻造装备。' }}</p>
+        </aside>
+        <img class="px traveler" :src="hero" alt="">
+      </div>
+      <div v-else class="content" :key="tab"><component :is="panel" /></div>
+    </section>
+    <footer class="guide">
+      <span :key="tab + current">{{ descriptions[home ? current : facility] }}</span>
+      <button v-if="!home" class="brand" @click="goHome">返回村庄</button>
+      <span v-else class="keys">↑ ↓　选择　　Enter　确认</span>
+    </footer>
   </div>
 </template>
 
 <style scoped>
 .village {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: 0.5rem;
-  padding: 0.45rem 0.7rem 0.7rem;
+  position:absolute; inset:0; display:grid; grid-template-rows:auto minmax(0,1fr) auto;
+  background:linear-gradient(90deg,#110c0be6, #170f0b61 36%,#0b08089c),linear-gradient(#130e0dc7,transparent 40%,#08060659);
+  font-variant-numeric:tabular-nums; text-shadow:0 1px 3px #000;
 }
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  height: 2.4rem;
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  color: var(--gold-hi);
-  font-size: 1.1rem;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
-}
-.purse {
-  padding-right: 0.7rem;
-  font-weight: 700;
-}
-.spacer {
-  flex: 1;
-}
+.village.plaza { background:linear-gradient(90deg,#0a0605d9,transparent 48%),linear-gradient(#080608a3,transparent 32% 75%,#09070687); }
+.topbar,.purse,.who,.rank,.slot,.kit,.stats div,.traits { display:flex; align-items:center; gap:.5rem; }
+.topbar { justify-content:end; padding:0 4vw; height:clamp(52px,9vh,84px); gap:1.7rem; }
+.purse { min-width:8rem; justify-content:space-between; border-bottom:1px solid var(--line-hi); padding:0 .3rem .3rem; font-size:1.2rem; }
+.profile,.to-title,.brand { min-height:38px; }
+.profile:hover,.brand:hover,.to-title:hover { color:var(--gold); }
+.hero { margin:auto; width:min(29rem,94vw); max-height:91dvh; color:var(--text); padding:1.4rem; background:#111c2cf5; border:1px solid #d5c59a99; overflow:auto; }
+.hero::backdrop { background:#06081699; backdrop-filter:blur(4px); }
+.hero .close { float:right; }
+.portrait { text-align:center; height:6rem; }
+.face { height:100%; }
+.who { justify-content:space-between; margin-block:.6rem; }
+.slots { display:grid; grid-template-columns:repeat(5,1fr); gap:.5rem; margin-block:1rem; }
+.slot { flex-direction:column; min-width:0; }
+.slot .tile { width:100%; max-width:3rem; height:auto; aspect-ratio:1; }
+.hollow img { opacity:.45; }
+.stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem 1rem; }
+.stats dd { margin-left:auto; color:var(--gold-hi); }
+.kit,.traits { flex-wrap:wrap; margin-top:1rem; }
 
-.body {
-  display: grid;
-  grid-template-columns: 16rem minmax(0, 1fr);
-  gap: 0.7rem;
-  min-height: 0;
+.main { display:grid; position:relative; min-height:0; grid-template-columns:21% minmax(0,1fr); gap:4vw; padding:1vh 4vw 3vh 4.5vw; }
+.content { min-width:0; min-height:0; }
+.rail { position:relative; border-left:1px solid var(--line-hi); padding:0 0 0 1vw; }
+.rail::before,.rail::after { content:''; position:absolute; left:-.32rem; width:.55rem; height:.55rem; border:1px solid var(--gold); transform:rotate(45deg); }
+.rail::before { top:-.55rem; }
+.rail::after { bottom:-.55rem; }
+.rail h1 { font:2.15rem/1.25 var(--display); margin:0 0 3vh .6rem; }
+.rail h1::after { content:''; display:block; height:1rem; margin:.35rem -1vw 0 -4vw; background:var(--needle); }
+.rail button { position:relative; display:flex; align-items:center; gap:1rem; width:100%; padding-left:1rem; font:1.22rem var(--font); height:clamp(38px,5.5vh,64px); margin-bottom:1.4vh; }
+.rail small { font-size:.86em; }
+.tabs button:not(.active) { color:#c5bfb6; }
+.rail button:is(.chosen,.active),.tabs button:not(.active):hover { background:var(--path); color:var(--ink); text-shadow:none; outline:none; }
+.rail :is(.chosen,.active:focus-visible)::before { content:''; position:absolute; left:-1.65rem; width:1.5rem; height:1.5rem; background:var(--pointer); }
+.encounter { position:absolute; left:54%; bottom:10%; width:min(32rem,44vw); transform:translateX(-50%); display:grid; justify-items:center; gap:1.8rem; }
+.traveler { height:clamp(75px,14vh,150px); filter:drop-shadow(0 5px 3px #241612aa); }
+.speech { --paper:polygon(5% 0,95% 0,100% 26%,99% 70%,94% 83%,52% 83%,52% 100%,48% 83%,6% 83%,1% 70%,0 26%); position:relative; isolation:isolate; padding:.7rem 9% 2.4rem; color:#291f19; text-shadow:none; clip-path:var(--paper); background:#4c3928; font:1.26rem/1.48 var(--display); }
+.speech::before { content:''; position:absolute; inset:1.5px; clip-path:var(--paper); background:url('../art/paper.svg'),linear-gradient(#f4e8d8,#dfcbb3); z-index:-1; }
+.speech b { display:block; font:1rem/1.5 var(--font); color:#4b4643; border-bottom:1px solid #816c5c66; margin:0 0 .3rem -.5rem; }
+.guide { display:flex; align-items:center; justify-content:space-between; gap:.7rem; padding:0 5vw; min-height:clamp(42px,6.5vh,70px); border-top:1px solid var(--line-hi); background:#0b0808ce; }
+.guide span:first-child::before { content:''; display:inline-block; vertical-align:middle; width:1.1em; height:1.1em; background:var(--pointer); margin-right:.55rem; }
+.keys { color:var(--muted); }
+@media(max-width:1050px),(max-height:510px) {
+  .main:not(.square) { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); gap:.55rem; padding:0 2vw 1vh; }
+  .tabs { display:grid; grid-template-columns:repeat(5,1fr); border:0; padding:0; }
+  .tabs h1,.tabs::before,.tabs::after,.tabs button small,.tabs button::before { display:none; }
+  .tabs button { justify-content:center; margin:0; padding:0; font-size:1.05rem; }
+  .tabs button.active,.tabs button:not(.active):hover { background:var(--selection); }
+  .guide { min-height:36px; padding-inline:3vw; font-size:.92rem; }
 }
-.hero {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  min-height: 0;
-  padding: 0.5rem;
+@media(max-width:680px),(max-height:510px) {
+  .topbar { height:44px; gap:.8rem; padding:0 3vw; }
+  .purse { margin-right:auto; min-width:4rem; }
+  .keys { display:none; }
+  .square { display:flex; flex-direction:column-reverse; gap:1vh; padding:0 5vw 1.5vh; justify-content:space-between; }
+  .places { display:grid; grid-template-columns:1fr 1fr; padding:0; border:0; background:var(--glass); }
+  .places h1 { position:absolute; bottom:100%; margin:0 0 .45rem; font-size:1.8rem; }
+  .places::before,.places::after,.places .chosen::before { display:none; }
+  .places button { margin:0; justify-content:center; padding:0; font-size:1.1rem; height:43px; }
+  .places .depart { grid-column:1/-1; }
+  .places .chosen { background:var(--selection); }
+  .encounter { position:static; transform:none; width:100%; margin-top:5vh; gap:.3rem; }
+  .speech { font-size:1.12rem; }
+  .traveler { height:clamp(48px,10vh,90px); }
 }
-.portrait {
-  position: relative;
-  height: 8rem;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 0;
-  background: #15121f;
+@media(max-width:680px) and (min-height:511px) {
+  .square { justify-content:flex-start; gap:1.2vh; }
+  .places { position:static; }
+  .places h1 { top:2.5vh; bottom:auto; left:7vw; font-size:2.15rem; }
+  .places h1::after { width:46vw; }
+  .encounter { margin:0; gap:.5rem; }
+  .traveler { height:clamp(48px,9vh,85px); }
+  .places .chosen { background:var(--selection); }
 }
-.face {
-  position: absolute;
-  left: 50%;
-  bottom: 4%;
-  width: auto;
-  height: 84%;
-  transform: translateX(-50%);
-  filter: drop-shadow(0 0 8px rgba(255, 150, 60, 0.55)) drop-shadow(0 4px 4px rgba(0, 0, 0, 0.6));
-  animation: bob 1.8s ease-in-out infinite;
+@media(max-height:510px) {
+  .square { flex-direction:row-reverse; align-items:center; }
+  .places { width:45%; margin-top:3rem; }
+  .encounter { width:50%; margin:0; }
+  .guide { min-height:30px; }
+  .brand { min-height:30px; }
 }
-.who {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.4rem;
-}
-.who b {
-  font-size: 1rem;
-}
-.rank {
-  display: flex;
-  align-items: center;
-  gap: 0.25em;
-  color: var(--gold);
-  font-size: 0.86rem;
-  font-weight: 700;
-}
-.slots {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.3rem;
-  margin-top: 0.15rem;
-}
-.slot {
-  display: grid;
-  justify-items: center;
-  gap: 0.05rem;
-  min-width: 0;
-  padding: 0.1rem;
-  border-radius: 0;
-}
-.slot:hover {
-  background: rgba(255, 255, 255, 0.06);
-}
-.slot .tile {
-  width: 100%;
-  max-width: 2.8rem;
-  height: auto;
-  aspect-ratio: 1;
-}
-.slot small {
-  overflow: hidden;
-  max-width: 100%;
-  color: var(--muted);
-  font-size: 0.72rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.hollow :deep(img) {
-  opacity: 0.35;
-}
-.stats {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.05rem 0.8rem;
-  margin-top: 0.15rem;
-  font-size: 0.9rem;
-}
-.stats div {
-  display: flex;
-  align-items: center;
-  gap: 0.3em;
-  min-width: 0;
-}
-.stats dt {
-  overflow: hidden;
-  color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.stats dd {
-  margin-left: auto;
-  font-weight: 700;
-}
-.kit {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-  margin-top: 0.15rem;
-}
-.traits {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  margin-top: auto;
-}
-.trait {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2em;
-  padding: 0 0.35rem;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--gold);
-  font-size: 0.74rem;
-}
-
-.main {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: 0.5rem;
-  min-height: 0;
-}
-.tabs {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.4rem;
-}
-.tab {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  height: 3rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: linear-gradient(180deg, rgba(40, 33, 56, 0.9), rgba(23, 20, 31, 0.92));
-  color: var(--muted);
-  font-weight: 700;
-  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
-}
-.tab .px {
-  width: 2rem;
-  height: 2rem;
-  filter: grayscale(0.75) brightness(0.8);
-  transition: filter 0.2s ease, transform 0.2s ease;
-}
-.tab:hover {
-  border-color: var(--line-hi);
-  color: var(--text);
-}
-.tab:hover .px {
-  filter: none;
-}
-.tab.active {
-  border-color: #b88a3a;
-  background: linear-gradient(180deg, #4a3514, #2a1f10);
-  color: var(--gold-hi);
-  box-shadow: 0 0 14px rgba(224, 180, 92, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-.tab.active .px {
-  filter: none;
-  transform: translateY(-1px);
-}
-.content {
-  min-height: 0;
-}
-
-@media (max-height: 480px) {
-  .portrait {
-    height: 4.8rem;
-  }
-  .stats {
-    grid-template-columns: repeat(3, 1fr);
-    font-size: 0.84rem;
-  }
-  .traits {
-    display: none;
-  }
-}
-@media (max-width: 800px) {
-  .body {
-    grid-template-columns: 13.5rem minmax(0, 1fr);
-    gap: 0.5rem;
-  }
-  .tab {
-    gap: 0.3rem;
-    font-size: 0.86rem;
-  }
-  .tab .px {
-    width: 1.6rem;
-    height: 1.6rem;
-  }
-}
-
-/* Phones: the hero panel stacks on top as a compact strip. */
-@media (max-width: 620px) {
-  .village {
-    padding: 0.4rem 0.5rem max(0.5rem, env(safe-area-inset-bottom));
-  }
-  .body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .hero {
-    padding: 0.4rem;
-  }
-  .portrait {
-    height: 5.4rem;
-  }
-  .slots {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  .stats {
-    grid-template-columns: repeat(auto-fit, minmax(6.4rem, 1fr));
-  }
-  .traits {
-    display: none;
-  }
-  .tab {
-    height: 44px;
-    flex-direction: column;
-    gap: 1px;
-    font-size: 11px;
-  }
-  .tab .px {
-    width: 1.4rem;
-    height: 1.4rem;
-  }
-}
-@media (min-width: 1180px) {
-  .body {
-    grid-template-columns: 18rem minmax(0, 1fr);
-  }
-  .portrait {
-    height: 10rem;
-  }
-  .tab {
-    flex-direction: column;
-    height: 3.9rem;
-  }
-  .tab .px {
-    width: 1.9rem;
-    height: 1.9rem;
-  }
-}
-.tab { position: relative; }
-.tab.active { box-shadow: inset 0 -3px var(--gold), inset 0 2px #ffe09a26; }
-.count {
-  position: absolute;
-  top: 1px;
-  right: 1px;
-  padding: 0 4px;
-  background: var(--good);
-  color: var(--bg);
-  font-size: 11px;
-}
-.hero { overflow-y: auto; }
-.hero > * { flex-shrink: 0; }
-.main, .content { min-width: 0; }
-@media (max-width: 620px) {
-  .body { grid-template-rows: auto minmax(0, 1fr); }
-  .hero { max-height: 24dvh; }
-  .portrait { display: none; }
-  .topbar { gap: 4px; height: auto; }
-  .brand { font-size: 1rem; }
-}
-
-.square { position: relative; min-height: 0; }
-.village {
-  background: linear-gradient(180deg, #080b13b5, transparent 22%, transparent 70%, #090a12a6);
-  text-shadow: 0 1px 4px #090b14;
-}
-.welcome { position: absolute; left: 5%; top: 10%; max-width: 85%; }
-.welcome h1 { font-size: clamp(28px, 4vw, 58px); font-weight: 400; letter-spacing: .2em; }
-.welcome p {
-  padding: .55em 1.8em .55em .3em; text-shadow: 0 1px 3px black;
-  border-top: 1px solid #eee1bf9c;
-  background: linear-gradient(90deg, #0b0e19a8, transparent);
-  font: 1.15rem/1.6 var(--display);
-  letter-spacing: .06em;
-}
-.traveler { position: absolute; height: 14%; bottom: 8%; left: 48%; }
-.places {
-  position: absolute;
-  right: 7%;
-  top: 54%;
-  transform: translateY(-50%);
-  width: clamp(17rem, 23vw, 24rem);
-}
-.commands {
-  --row: clamp(44px, 6.3vh, 56px);
-  position: relative;
-  background: var(--glass);
-  border: 1px solid #ede5d882;
-  box-shadow: 0 6px 16px #0a070f40;
-  padding: 5px;
-}
-.commands::before {
-  content: '';
-  position: absolute;
-  inset: -6px;
-  pointer-events: none;
-  border: 9px solid;
-  border-image: var(--corners) 10;
-}
-.places .place {
-  position: relative;
-  width: 100%;
-  height: var(--row);
-  justify-content: start;
-  padding: 0 1em;
-  gap: .8em;
-  border: none;
-  background: transparent;
-  box-shadow: none;
-  font-size: 1.26rem;
-  letter-spacing: .08em;
-  text-shadow: 0 1px 3px black;
-}
-.place small { margin-left: auto; font: .82rem var(--font); letter-spacing: 0; color: #ffecc8; }
-.places .place.chosen { color: white; outline: none; }
-.cursor {
-  position: absolute;
-  pointer-events: none;
-  inset: 5px 4px auto;
-  height: var(--row);
-  transform: translateY(calc(100% * var(--index)));
-  background: var(--selection);
-  border: 1px solid #dbf4ffdb;
-  box-shadow: inset 0 0 6px #a4dfff80, 0 0 7px #78ceff59;
-}
-.cursor::before, .cursor::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: -1.05rem;
-  width: .8rem;
-  height: .8rem;
-  transform: translate(-50%,-50%) rotate(45deg);
-  border: 1px solid white;
-  box-shadow: 0 0 7px #7acfff;
-}
-.cursor::after { width: .33rem; height: .33rem; background: #b1eeff; }
-.context {
-  margin: 1rem -1rem 0;
-  padding: .45rem .9rem;
-  background: linear-gradient(90deg, transparent, #100d0acc 10% 90%, transparent);
-  font: 1.03rem/1.6 var(--display);
-  text-align: center;
-  color: #f9f2e1;
-}
-.context span { display: block; }
-.village .tab:is(.active,:hover) {
-  color: white;
-  background: var(--selection);
-  border-block: 1px solid #cef3ffae;
-}
-.atelier .body { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-.village .tabs { gap: 0; background: linear-gradient(90deg, transparent, #0b1220aa 15% 85%, transparent); }
-.village .tab {
-  flex-direction: row;
-  background: transparent;
-  border: 1px solid transparent;
-  height: 2.8rem;
-  font-weight: 500;
-  font-size: 1.08rem;
-  color: #eee;
-  text-shadow: 0 1px 4px #000;
-}
-.village .tab .px { width: 1.35rem; height: 1.35rem; }
-.village .count { background: transparent; color: #dfffbf; }
-@media (min-width: 901px) {
-  .village { padding: 1.5vh 3vw 2vh; }
-  .atelier .tabs { width: min(58rem, 90%); margin: auto; }
-}
-@media (max-width: 680px), (max-height: 480px) {
-  .welcome { top: 3%; }
-  .welcome p { font-size: 1rem; }
-  .places { inset: auto 3% 2%; width: auto; transform: none; }
-  .commands { display: grid; grid-template-columns: 1fr 1fr; --row: 44px; }
-  .cursor, .place small { display: none; }
-  .places .place { font-size: 1.05rem; padding: .35em .8em; justify-content: center; }
-  .places .chosen { background: var(--selection); box-shadow: inset 0 0 0 1px #caf0ffb0; }
-  .place.depart { grid-column: 1 / -1; }
-  .traveler { bottom: 190px; height: 10%; }
-  .context { margin: .5rem 0 0; padding: .2rem; }
-  .village .tab { font-size: .93rem; min-height: 40px; }
-  .village .tab .px { display: none; }
-}
-@media (max-height: 400px) {
-  .welcome h1, .traveler { display: none; }
-  .context { display: none; }
-}
-@media (pointer: coarse) {
-  .brand, .topbar, .village .tab { min-height: 40px; }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .cursor { transition: transform 135ms cubic-bezier(.2,.8,.25,1); }
-  .context span { animation: menu-in .15s ease-out; }
+@media(prefers-reduced-motion:no-preference) {
+  .speech,.guide span:first-child,.hero[open] { animation:menu-in .16s ease-out; }
 }
 </style>
