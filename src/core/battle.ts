@@ -1,17 +1,11 @@
-// Card battle rules, 月圆之夜 style. The route map and everything the
-// village does stay exactly as in the movement mode; only the way violence is
-// resolved changes: entering a combat node freezes the route and starts a
-// battle of energy, hands and a cycling deck.
-//
-// The numbers all come from the same content the grid mode uses: monster stats
-// and drops from monsters.json, skill multipliers from skills.json, and the
-// player's stats from the worn equipment, so crafting still drives every card.
+// Worn traits modify the same skill definition for the hand and damage resolution.
+import { cardCost, skillDesc, skillEffect } from './items'
 import { MONSTERS, SKILLS } from './data'
-import { damageBounds, skillMult } from './formulas'
+import { damageBounds } from './formulas'
 import { type PlayerView, elementMultiplier, mitigatedDamage, hitMonster, hitPlayer, playerView, tickPlayer } from './combat'
 import type { Ctx } from './ctx'
 import { spawnMonster } from './route'
-import type { BattleCard, BattleState, Intent, Monster, SkillEffect } from './types'
+import type { BattleCard, BattleState, Intent, Monster } from './types'
 import { availableActives } from './village'
 
 export const MAX_ENERGY = 3
@@ -35,7 +29,7 @@ export interface CardView {
   desc: string
   icon: string
   kind: 'basic' | 'skill'
-  // Single-target cards need an enemy picked when more than one stands.
+  // Single-target cards require an enemy.
   targeted: boolean
   hits: 'one' | 'all'
 }
@@ -64,48 +58,24 @@ export function buildDeck(c: Ctx): BattleCard[] {
   return deck
 }
 
-// A card's cost follows the skill's old cooldown: quick skills stay cheap,
-// heavy ones cost the whole turn's energy.
-function cardCost(id: string, traits: Set<string>): number {
-  if (id === 'strike' || id === 'defend') return 1
-  if (id === 'armor_pierce' && traits.has('pierce_cd')) return 0
-  const def = SKILLS[id]
-  return (def?.cooldown ?? 3) >= 4 ? 2 : 1
-}
-
 function cardDesc(card: BattleCard, view: ReturnType<typeof playerView>): string {
   const traits = view.traits
   if (card.id === 'strike') {
-    const lines = [`造成 ${Math.round(STRIKE_MULT * 100)}% 攻击力的物理伤害。`]
+    const lines = [`单体 · ${STRIKE_MULT} 倍物理伤害。`]
     if (traits.has('burn_on_hit')) lines.push('炽刃：点燃敌人 3 回合。')
-    if (traits.has('knockback')) lines.push('冲击：20% 几率使敌人眩晕 1 回合。')
+    if (traits.has('knockback')) lines.push('冲击：20% 几率眩晕 1 回合。')
     return lines.join('\n')
   }
   if (card.id === 'defend') {
-    return `获得 ${blockGain(view.stats.def)} 点格挡，抵消本回合受到的伤害。`
+    return `获得 ${blockGain(view.stats.def)} 点格挡，抵消本回合的攻击伤害。`
   }
-  const def = SKILLS[card.id]
-  const e = def?.effect
-  if (!e) return ''
-  const mult = skillMult(e.mult, card.level).toFixed(2)
-  const lines: string[] = []
-  const who = e.type === 'around' || (e.type === 'line' && !e.firstOnly) ? '所有敌人' : '一名敌人'
-  const elem = e.element === 'fire' ? '火焰' : e.element === 'lightning' ? '雷电' : '物理'
-  lines.push(`对${who}造成 ${mult}× ${elem}伤害。`)
-  if ('ignoreDef' in e && e.ignoreDef) lines.push('无视防御。')
-  if (e.type === 'adjacent' && e.knockback) lines.push('击退改为眩晕 1 回合。')
-  if (e.type === 'around' && e.stun) lines.push(`使其眩晕 ${e.stun + Math.floor((card.level - 1) / 2)} 回合。`)
-  if (e.type === 'around' && e.burn) lines.push(`点燃 ${e.burn + card.level - 1} 回合。`)
-  if (card.id === 'fireball' && traits.has('ignite_ground')) lines.push('余烬：额外点燃所有敌人 3 回合。')
-  if (card.id === 'lightning' && traits.has('chain')) lines.push('连锁：同时击中另一名敌人（60% 伤害）。')
-  if (card.id === 'armor_pierce' && traits.has('pierce_cd')) lines.push('连贯：本牌不消耗能量。')
-  return lines.join('\n')
+  return skillDesc(card.id, card.level, traits)
 }
 
 export function cardView(card: BattleCard, view: ReturnType<typeof playerView>): CardView {
   const def = SKILLS[card.id]
   const e = def?.effect
-  const hits: 'one' | 'all' = e ? (e.type === 'around' || (e.type === 'line' && !e.firstOnly) ? 'all' : 'one') : 'one'
+  const hits = e?.target ?? 'one'
   return {
     uid: card.uid,
     id: card.id,
@@ -145,10 +115,10 @@ export function incomingDamage(view: PlayerView, foes: Monster[], hp: number, bl
 }
 
 export function directDamage(view: PlayerView, card: BattleCard, foe: Monster) {
-  const effect = SKILLS[card.id]?.effect
+  const effect = skillEffect(card.id, card.level, view.traits)
   if (!effect && card.id !== 'strike') return null
-  const mult = effect ? skillMult(effect.mult, card.level) : STRIKE_MULT
-  const def = effect && 'ignoreDef' in effect && effect.ignoreDef ? 0 : foe.def
+  const mult = effect?.mult ?? STRIKE_MULT
+  const def = effect?.ignoreDef ? 0 : foe.def
   return damageBounds(view.stats.atk, def, mult * elementMultiplier(view, effect?.element ?? 'physical'))
 }
 
@@ -229,7 +199,7 @@ export function applyCard(c: Ctx, card: BattleCard, target: Monster | null): voi
   const view = playerView(c)
   const traits = view.traits
   const foes = enemiesOf(run)
-  const e: SkillEffect | undefined = SKILLS[card.id]?.effect
+  const e = skillEffect(card.id, card.level, traits)
 
   const cost = cardCost(card.id, traits)
   c.emit({ t: 'card', uid: card.uid, id: card.id, target: card.id === 'defend' ? undefined : target?.uid, cost })
@@ -253,36 +223,20 @@ export function applyCard(c: Ctx, card: BattleCard, target: Monster | null): voi
   if (!e) return
   c.note(`打出 ${SKILLS[card.id]?.name ?? card.id}！`, 'skill')
 
-  const mult = skillMult(e.mult, card.level)
-  const all = e.type === 'around' || (e.type === 'line' && !e.firstOnly)
-
-  if (!all) {
-    // Single target: heavy slash, lightning and their kin hit one enemy.
-    const first = target ?? foes[0]
-    if (!first) return
-    hitMonster(c, first, mult, e.element, { ignoreDef: 'ignoreDef' in e && !!e.ignoreDef })
-    if (first.hp > 0 && e.type === 'adjacent' && e.knockback) first.stun = Math.max(first.stun, 1)
-    if (card.id === 'lightning' && traits.has('chain')) {
-      const second = foes.find((m) => m !== first)
-      if (second) {
-        c.emit({ t: 'status', text: '连锁', color: 0x4ad0ff, uid: second.uid })
-        hitMonster(c, second, mult * 0.6, e.element)
-      }
-    }
-    return
-  }
-
-  // Fireball, the pierce and the sweeps hit every enemy standing in the battle.
-  for (const m of foes) {
-    hitMonster(c, m, mult, e.element, { ignoreDef: 'ignoreDef' in e && !!e.ignoreDef })
+  const first = target ?? foes[0]
+  if (!first) return
+  for (const m of e.target === 'all' ? foes : [first]) {
+    hitMonster(c, m, e.mult, e.element, { ignoreDef: e.ignoreDef })
     if (m.hp <= 0) continue
-    if (e.type === 'around') {
-      if (e.stun) m.stun = Math.max(m.stun, e.stun + Math.floor((card.level - 1) / 2))
-      if (e.burn) m.burn = Math.max(m.burn, e.burn + card.level - 1)
-    }
+    m.stun = Math.max(m.stun, e.stun)
+    m.burn = Math.max(m.burn, e.burn)
   }
-  if (card.id === 'fireball' && traits.has('ignite_ground')) {
-    for (const m of foes) if (m.hp > 0) m.burn = Math.max(m.burn, 3)
+  if (e.chain) {
+    const second = foes.find(m => m !== first)
+    if (second) {
+      c.emit({ t: 'chain', uid: second.uid })
+      hitMonster(c, second, e.mult * e.chain, e.element)
+    }
   }
 }
 
@@ -294,6 +248,7 @@ function summonInBattle(c: Ctx, m: Monster): void {
   const s = def?.summon
   if (!s) return
   if ((run.battle?.enemies.length ?? 0) >= MAX_BOSS_ENEMIES) return
+  c.emit({ t: 'enemyAction', uid: m.uid, kind: 'summon' })
   const minion = spawnMonster(1, c.st.nextUid++, s.id)
   minion.intent = { kind: 'idle' }
   run.monsters.push(minion)
@@ -307,7 +262,7 @@ function summonInBattle(c: Ctx, m: Monster): void {
 export function enemyPhase(c: Ctx): void {
   const run = c.st.run!
 
-  // Burning enemies tick first, mirroring the burning ground of the grid mode.
+  // Burning damage resolves before enemy actions.
   for (const m of enemiesOf(run)) {
     if (m.burn > 0) {
       m.burn--
@@ -321,13 +276,17 @@ export function enemyPhase(c: Ctx): void {
     const intent = m.intent ?? { kind: 'attack' as const, mult: 1 }
     if (m.stun > 0) {
       m.stun--
-      c.note(`${MONSTERS[m.id]?.name}被缠住了，动弹不得。`)
+      c.note(`${MONSTERS[m.id]?.name}陷入眩晕，无法行动。`)
       continue
     }
     m.timer++
+    if (intent.kind !== 'idle' && intent.kind !== 'summon') {
+      c.emit({ t: 'enemyAction', uid: m.uid, kind: intent.kind })
+    }
     if (intent.kind === 'attack') {
       hitPlayer(c, m, intent.mult ?? 1)
     } else if (intent.kind === 'sweep') {
+      m.charge = false
       c.emit({ t: 'flash', color: 0xff5533 })
       c.emit({ t: 'shake', power: 6 })
       hitPlayer(c, m, intent.mult ?? 1.5)
@@ -341,8 +300,7 @@ export function enemyPhase(c: Ctx): void {
     }
   }
 
-  // Player poison and burn tick per battle round while the fight lasts, and
-  // like the grid mode they never kill outright.
+  // Lingering damage leaves the player at 1 HP or more.
   const p = run.player
   if (p.poison > 0) {
     p.poison--

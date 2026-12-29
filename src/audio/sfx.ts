@@ -24,6 +24,12 @@ export type Sfx =
   | 'door'
   | 'death'
   | 'clear'
+  | 'equip'
+  | 'hammer'
+  | 'leafStep'
+  | 'stoneStep'
+  | 'camp'
+  | 'passage'
   | 'warn'
 
 export type MusicMode = 'off' | 'title' | 'village' | 'forest' | 'mine' | 'boss'
@@ -55,6 +61,7 @@ interface NoiseSpec {
   vol: number
   filter: number
   filterTo?: number
+  attack?: number
   delay?: number
 }
 
@@ -121,8 +128,32 @@ const RECIPES: Record<Sfx, Recipe> = {
     tones: [{ freq: 200, to: 330, type: 'triangle', dur: 0.18, vol: 0.18 }],
   },
   heal: { tones: [{ freq: 440, to: 880, type: 'sine', dur: 0.3, vol: 0.16 }] },
+  hammer: {
+    noise: [{ dur:.09, vol:.2, filter:3900, filterTo:420 }],
+    tones: [{ freq:174, to:86, dur:.12, vol:.19 }, { freq:1280, to:1200, dur:.24, vol:.063 }],
+  },
+  equip: {
+    noise: [{ dur:.11, vol:.1, filter:1600, filterTo:470 }, { delay:.1, dur:.08, vol:.13, filter:3100, filterTo:920 }],
+    tones: [{ freq:840, to:1140, delay:.1, dur:.16, vol:.06 }],
+  },
+  leafStep: {
+    noise: [{ dur: .17, vol: .105, filter: 1250, filterTo: 190 },
+      { dur: .095, vol: .04, filter: 3100, filterTo: 800, delay: .042 }],
+  },
+  stoneStep: {
+    noise: [{ dur: .1, vol: .14, filter: 1950, filterTo: 320 },
+      { dur: .13, vol: .04, filter: 1100, filterTo: 270, delay: .09 }],
+    tones: [{ freq: 157, to: 66, type: 'sine', dur: .09, vol: .13 }],
+  },
+  camp: {
+    noise: [{ dur: .85, vol: .13, filter: 980, filterTo: 180, attack: .12 },
+      ...[.09, .23, .29, .56].map(delay => ({ delay, dur: .065, vol: .08, filter: 3400, filterTo: 590 }))],
+  },
+  passage: {
+    noise: [{ dur: .72, vol: .14, filter: 1150, filterTo: 110, attack: .22 }],
+  },
   door: {
-    noise: [{ dur: 0.26, vol: 0.3, filter: 300 }],
+    noise: [{ dur: .7, vol: .32, filter: 380, filterTo: 70 }, { delay: .4, dur: .5, vol: .23, filter: 840, filterTo: 90 }],
     tones: [{ freq: 70, to: 40, type: 'sine', dur: 0.36, vol: 0.55 }],
   },
   death: {
@@ -209,6 +240,10 @@ export class AudioEngine {
   private noiseBuffer: AudioBuffer | null = null
   private timer: number | null = null
   private step = 0
+  private terrain: 'forest' | 'mine' = 'forest'
+  private nextWind = 0
+  private nextDetail = 0
+  private nextRumble = 0
   private mode: MusicMode = 'title'
   private muted = false
 
@@ -267,17 +302,20 @@ export class AudioEngine {
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(muted || this.hidden ? 0 : 0.6, this.ctx.currentTime, 0.02)
   }
 
-  play(name: Sfx): void {
+  play(name: Sfx, delayMs = 0): void {
     const ctx = this.ctx
     const master = this.buses?.effects
     if (!ctx || !master || this.muted || this.hidden) return
     const recipe = RECIPES[name]
-    for (const tone of recipe.tones ?? []) this.tone(ctx, master, tone)
-    for (const noise of recipe.noise ?? []) this.burst(ctx, master, noise)
+    const delay = delayMs / 1000
+    for (const tone of recipe.tones ?? []) this.tone(ctx, master, { ...tone, delay: delay + (tone.delay ?? 0) })
+    for (const noise of recipe.noise ?? []) this.burst(ctx, master, { ...noise, delay: delay + (noise.delay ?? 0) })
   }
 
-  music(mode: MusicMode): void {
-    if (mode === this.mode) return
+  music(mode: MusicMode, terrain: 'forest' | 'mine' = 'forest'): void {
+    if (mode === this.mode && (mode !== 'boss' || this.terrain === terrain)) return
+    this.terrain = terrain
+    this.nextWind = this.nextDetail = this.nextRumble = 0
     this.mode = mode
     this.step = 0
     if (this.timer !== null) {
@@ -311,24 +349,40 @@ export class AudioEngine {
     this.timer = window.setInterval(() => this.stepOnce(pattern), 15000 / pattern.bpm)
   }
 
-  private environment(ctx: AudioContext, step: number): void {
+  // Poll the audio clock on the existing scheduler. Weather need not follow the score.
+  private environment(ctx: AudioContext): void {
     const bus = this.ambience
-    if (!bus || this.levels.ambience === 0) return
-    if (this.mode === 'forest' || this.mode === 'title') {
-      if (step % 3 === 0) this.burst(ctx, bus, { dur: 0.98, vol: 0.105, filter: 650, filterTo: 230 })
-      if (this.mode === 'forest' && step === 19) {
-        this.voice(bus, 1830, 'sine', 0.14, 0.027, ctx.currentTime, 2240)
-        this.voice(bus, 1970, 'sine', 0.17, 0.019, ctx.currentTime + 0.17, 1590)
-      }
-    } else if (this.mode === 'mine') {
-      if (step % 4 === 0) this.burst(ctx, bus, { dur: 0.95, vol: 0.17, filter: 235, filterTo: 100 })
-      if (step === 6 || step === 27) {
-        for (const delay of [0, 0.24, 0.48])
-          this.voice(bus, 540, 'sine', 0.19, 0.065 / (1 + delay * 12), ctx.currentTime + delay, 930)
-      }
-    } else if (this.mode === 'village') {
-      if (step % 4 === 0) this.burst(ctx, bus, { dur: 0.98, vol: 0.095, filter: 510, filterTo: 190 })
-      if ([1, 8, 13, 24, 26].includes(step)) this.burst(ctx, bus, { dur: 0.055, vol: 0.07, filter: 2600, filterTo: 600 })
+    if (!bus || !this.levels.ambience) return
+    const now = ctx.currentTime
+    const boss = this.mode === 'boss'
+    const place = boss ? this.terrain : this.mode
+    const mine = place === 'mine'
+    const village = place === 'village'
+    if (now >= this.nextWind) {
+      this.nextWind = now + .62 + Math.random() * .24
+      const cutoff = mine ? 210 : village ? 470 : place === 'title' ? 330 : 780
+      this.burst(ctx, bus, {
+        dur: 1.85, attack: .55, vol: mine ? .105 : .061,
+        filter: cutoff * (.8 + Math.random() * .45), filterTo: cutoff * .48,
+      })
+    }
+    if (boss && now >= this.nextRumble) {
+      this.nextRumble = now + 3.5 + Math.random() * 2
+      this.burst(ctx, bus, { dur: 2.4, attack: .34, vol: .21, filter: 148, filterTo: 45 })
+    }
+    if (now < this.nextDetail) return
+    this.nextDetail = now + (village ? .55 : 3) + Math.random() * (village ? 1.6 : 4)
+    if (village) {
+      for (const delay of [0, .045 + Math.random() * .16])
+        this.burst(ctx, bus, { delay, dur: .075, vol: .048, filter: 2900, filterTo: 490 })
+    } else if (mine) {
+      const pitch = 490 + Math.random() * 240
+      for (const delay of [0, .21, .43])
+        this.voice(bus, pitch, 'sine', .18, .049 / (1 + delay * 13), now + delay + .6, pitch * 1.7)
+    } else if (place === 'forest' && !boss) {
+      const pitch = 1610 + Math.random() * 390
+      this.voice(bus, pitch, 'sine', .12, .021, now + .8, pitch * 1.28)
+      this.voice(bus, pitch * 1.14, 'sine', .15, .014, now + .97, pitch * .88)
     }
   }
 
@@ -336,7 +390,7 @@ export class AudioEngine {
     const ctx = this.ctx
     const bus = this.musicBus
     if (!ctx || !bus || this.muted || this.hidden || ctx.state !== 'running') return
-    this.environment(ctx, this.step % 32)
+    this.environment(ctx)
     const i = this.step % 16
     this.step++
     if (!this.levels.music) return
@@ -379,12 +433,14 @@ export class AudioEngine {
     const at = ctx.currentTime + (spec.delay ?? 0)
     const source = ctx.createBufferSource()
     source.buffer = this.noiseBuffer
+    source.loop = spec.dur > this.noiseBuffer.duration
     const filter = ctx.createBiquadFilter()
     filter.type = 'lowpass'
     filter.frequency.setValueAtTime(spec.filter, at)
     if (spec.filterTo) filter.frequency.exponentialRampToValueAtTime(Math.max(40, spec.filterTo), at + spec.dur)
     const gain = ctx.createGain()
-    gain.gain.setValueAtTime(spec.vol, at)
+    gain.gain.setValueAtTime(spec.attack ? .0001 : spec.vol, at)
+    if (spec.attack) gain.gain.linearRampToValueAtTime(spec.vol, at + spec.attack)
     gain.gain.exponentialRampToValueAtTime(0.0001, at + spec.dur)
     source.connect(filter)
     filter.connect(gain)

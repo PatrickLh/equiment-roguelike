@@ -4,7 +4,7 @@ import { MAX_SMITHING_LEVEL } from '../../core/craft'
 import { SLOT_TYPES, type SlotType } from '../../core/types'
 import { BLUEPRINTS, DUNGEON_LIST, MONSTERS, SKILLS } from '../../core/data'
 import { PAGES_PER_BLUEPRINT, smithXpToNext } from '../../core/formulas'
-import { skillDesc } from '../../core/items'
+import { cardCost, skillDesc } from '../../core/items'
 import type { Bonuses } from '../../core/items'
 import type { BlueprintDef, Item } from '../../core/types'
 import { canAfford, salvageCapOf } from '../../core/village'
@@ -16,7 +16,6 @@ import {
   materialNeeds,
   ownedMaterials,
   skillPercent,
-  skillTag,
   slotName,
   statRows,
   tierName,
@@ -55,6 +54,7 @@ function sources(id: string): string {
     return d.floorItems.some(m => m.id === id) ? [d.name] : []
   }).join(' / ')
 }
+const previewTraits = computed(() => new Set([selected.value?.trait.id ?? '']))
 const selectedId = computed(() => selected.value?.id ?? '')
 const needs = computed(() => (selected.value ? materialNeeds(selected.value.cost, c.v.bag) : []))
 const affordable = computed(() => !!selected.value && canAfford(c.v.bag, selected.value.cost))
@@ -82,7 +82,9 @@ function redeem(id: string) {
     chooseCatalog(false)
   }
 }
+const smithBefore = ref(0)
 function craft(): void {
+  smithBefore.value = c.v.smithing.level
   if (selected.value) result.value = c.craft(selected.value.id)
 }
 
@@ -214,8 +216,8 @@ function scrap(item: Item): void {
               <div v-for="id in selected.skills" :key="id" class="skill">
                 <img class="px s24" :src="skillIcon(id)" alt="">
                 <div>
-                  <b>{{ SKILLS[id]?.name }} <em class="tag" :class="SKILLS[id]?.kind === 'active' ? 'active' : 'passive'">{{ skillTag(id) }}</em></b>
-                  <p>{{ skillDesc(id, 1) }}</p>
+                  <b>{{ SKILLS[id]?.name }} <em class="tag" :class="SKILLS[id]?.kind === 'active' ? 'active' : 'passive'">{{ SKILLS[id]?.effect ? cardCost(id, previewTraits) + ' 能量' : '被动' }}</em></b>
+                  <p>{{ skillDesc(id, 1, previewTraits) }}</p>
                 </div>
               </div>
               <p v-if="selected.skills.length" class="hint">技能等级随机：{{ selected.tier >= 2 ? '1 – 3 级' : '1 – 2 级' }}</p>
@@ -260,7 +262,7 @@ function scrap(item: Item): void {
       </section>
     </div>
 
-    <CraftModal v-if="result" :item="result" :again="again" @close="result = null" @scrap="scrap" @more="craft" />
+    <CraftModal v-if="result" :smith-before="smithBefore" :item="result" :again="again" @close="result = null" @scrap="scrap" @more="craft" />
   </div>
 </template>
 

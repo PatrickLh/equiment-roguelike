@@ -1,18 +1,49 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { directDamage, enemiesOf, incomingDamage } from '../core/battle'
-import { heroIcon, itemIcon, skillIcon, uiIcon } from '../ui/icons'
+import { actions, contact, gripStyle, offensivePose, type Action } from '../ui/motion'
+import { atlasIcon } from '../ui/atlas'
+import { blueprintIcon, heroIcon, itemIcon, skillIcon, uiIcon } from '../ui/icons'
 import { useController } from '../ui/use'
 import type { EnemyView, HandView } from '../ui/controller'
 import type { Ev } from '../core/types'
 
+const props = defineProps<{ dressed: (src: string) => string }>()
 const c = useController()
-const { state, stats, battle, busy, notes, selecting } = c
+const { state, stats, busy, notes, selecting } = c
+// Keep the last battlefield during the controller's existing death transition.
+const battle = computed<typeof c.battle.value>(previous => c.dying.value ? previous ?? null : c.battle.value)
+const action = ref<Action | 'idle'>('idle')
+const frame = ref(0)
+const weapon = computed(() => c.v.equip.weapon?.bp)
+let timer = 0
+function animateHero(next: Action) {
+  window.clearTimeout(timer)
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  action.value = reduced && next !== 'fall' ? 'idle' : next
+  frame.value = reduced && next === 'fall' ? 3 : 0
+  if (reduced) return
+  const duration = next === 'fall' ? 160 : 78
+  const tick = () => {
+    if (frame.value < 3) frame.value++
+    else {
+      if (next !== 'fall') {
+        action.value = 'idle'
+        frame.value = 0
+      }
+      return
+    }
+    timer = window.setTimeout(tick, duration)
+  }
+  timer = window.setTimeout(tick, duration)
+}
 
 interface Pop {
   id: number
   text: string
   cls: string
+  delay: number
+  lane: number
 }
 const enemyPops = reactive<Record<number, Pop[]>>({})
 const playerPops = ref<Pop[]>([])
@@ -22,7 +53,9 @@ let popId = 0
 const player = computed(() => state.value.run ? { ...state.value.run.player } : null)
 const maxHp = computed(() => stats.value.stats.maxHp)
 const hpPct = computed(() => (player.value ? `${Math.max(0, Math.min(100, (100 * player.value.hp) / Math.max(1, maxHp.value)))}%` : '0%'))
-const hero = computed(() => heroIcon('down', c.look.value.armor, c.look.value.helmet))
+const hero = computed(() => action.value === 'idle'
+  ? heroIcon('down', c.look.value.armor, c.look.value.helmet)
+  : props.dressed(actions[action.value][frame.value]))
 const lines = computed(() => {
   const last = notes.value[notes.value.length - 1]
   return last && !c.toasts.value.some(t => t.id === last.id && t.kind !== 'info') ? [last] : []
@@ -55,51 +88,74 @@ const exhausted = computed(() => !battle.value?.hand.some(h => h.playable))
 
 // Floating combat text driven by the rules' own events: hits and heals turn
 // into popups on whichever enemy they name, so the numbers can never lie.
-function pop(target: number | 'player', text: string, cls: string): void {
-  const p: Pop = { id: ++popId, text, cls }
+function pop(target: number | 'player', text: string, cls: string, delay = 0): void {
+  const lanes = target === 'player' ? playerPops.value : enemyPops[target] ?? []
+  const p: Pop = { id: ++popId, text, cls, delay, lane: lanes.length % 3 }
   const drop = (): void => {
     if (target === 'player') playerPops.value = playerPops.value.filter((x) => x.id !== p.id)
     else enemyPops[target] = (enemyPops[target] ?? []).filter((x) => x.id !== p.id)
   }
   if (target === 'player') playerPops.value = [...playerPops.value, p]
   else enemyPops[target] = [...(enemyPops[target] ?? []), p]
-  window.setTimeout(drop, 1000)
+  window.setTimeout(drop, 1000 + delay)
 }
 
-function impact(selector: string, critical = false): void {
+function impact(selector: string, delay: number, critical = false): void {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
   const target = arena.value?.querySelector(selector)
-  const strength = critical ? 8 : 4
-  target?.animate([0, -1, 0.8, -0.5, 0].map((x, i) => ({
-    transform: 'translateX(' + Math.round(x * strength) + 'px)',
-    filter: i === 1 ? 'brightness(2)' : 'brightness(1)',
-  })), { duration: critical ? 300 : 200, easing: 'steps(8)' })
+  if (!target) return
+  const foe = target.closest('.foe')
+  const direction = foe ? 1 : -1
+  const strength = (critical ? 11 : 6) * (foe?.classList.contains('boss') ? .55 : 1)
+  target.animate([0, 1, .85, -.27, 0].map((x, i) => ({
+    translate: Math.round(direction * x * strength) + 'px 0',
+    scale: i === 1 ? '.94 1.04' : '1',
+    filter: i === 1 ? 'brightness(2.3) saturate(.4)' : 'brightness(1)',
+    offset: [0,.18,.36,.72,1][i],
+  })), { delay, duration: critical ? 310 : 220, easing: 'steps(9)' })
+  foe?.querySelector('.hpbar')?.animate([{ filter:'brightness(2.6)' }, { filter:'brightness(1)' }], { delay, duration:240 })
 }
 
 const offEvents = c.onEvents((events: Ev[]) => {
+  if (events.some(e => e.t === 'playerDie')) animateHero('fall')
+  else if (events.some(e => e.t === 'hit' && e.player)) animateHero('hurt')
+  else {
+    const card = events.find(e => e.t === 'card')
+    if (card && card.id !== 'defend') animateHero(offensivePose(weapon.value, card.id))
+  }
+  const heavy = events.some(e => e.t === 'card' && e.id === 'heavy_slash')
+  const moving = !matchMedia('(prefers-reduced-motion: reduce)').matches
+  let delay = moving && events.some(e => e.t === 'card' && e.id !== 'defend') ? contact.hero : 0
+  let index = 0
   for (const e of events) {
+    if (moving && e.t === 'enemyAction') delay = contact.foe + index++ * contact.stagger
+    if (e.t === 'chain') {
+      if (moving) delay += contact.chain
+      pop(e.uid, '连锁', 'block', delay)
+    }
     if (e.t === 'hit') {
       if (e.player) {
-        pop('player', `-${e.amount}`, e.crit ? 'crit' : 'dmg')
-        impact('.portrait')
+        pop('player', `-${e.amount}`, e.crit ? 'crit' : 'dmg', delay)
+        impact('.portrait', delay)
       } else {
         const uid = e.uid ?? -1
         if (battle.value?.enemies.some((en) => en.uid === uid)) {
-          pop(uid, `-${e.amount}`, e.crit ? 'crit' : 'dmg')
-          impact(`[data-foe="${uid}"] .sprite`, e.crit)
+          pop(uid, `-${e.amount}`, e.crit ? 'crit' : 'dmg', delay)
+          impact(`[data-foe="${uid}"] .sprite`, delay, e.crit || heavy)
         }
       }
     } else if (e.t === 'miss') {
-      pop('player', '闪避', 'block')
+      pop('player', '闪避', 'block', delay)
     } else if (e.t === 'heal') {
       pop('player', `+${e.amount}`, 'heal')
     } else if (e.t === 'block' && e.amount > 0) {
-      pop('player', `格挡 ${e.amount}`, 'block')
+      pop('player', `格挡 ${e.amount}`, 'block', delay)
     }
   }
 })
 
 onBeforeUnmount(() => {
+  window.clearTimeout(timer)
   offEvents()
 })
 
@@ -107,6 +163,9 @@ watch(
   () => battle.value === null,
   (gone) => {
     if (gone) {
+      window.clearTimeout(timer)
+      action.value = 'idle'
+      frame.value = 0
       for (const k of Object.keys(enemyPops)) delete enemyPops[Number(k)]
       playerPops.value = []
     }
@@ -147,7 +206,7 @@ function moveCard(index: number, step: number) {
 </script>
 
 <template>
-  <div v-if="battle" ref="arena" class="battle" :class="{ selecting: !!selectingCard }">
+  <div v-if="battle" :inert="c.dying.value" ref="arena" class="battle" :class="{ selecting: !!selectingCard, mine: state.run?.dungeon === 'old_mine' }">
     <div class="veil" />
 
     <!-- battle stage: the enemies -->
@@ -163,7 +222,7 @@ function moveCard(index: number, step: number) {
         <div
           v-for="e in battle.enemies"
           :key="e.uid"
-          class="foe" :data-foe="e.uid"
+          class="foe" :data-foe="e.uid" :data-species="e.species"
           :class="{ boss: e.boss, elite: e.elite, target: !!selectingCard }"
           :title="enemyTitle(e)"
           @click="c.targetEnemy(e.uid)"
@@ -178,19 +237,21 @@ function moveCard(index: number, step: number) {
           </div>
           <div class="sprite">
             <img class="px big" :src="e.icon" alt="">
+            <img v-if="atlasIcon('act-' + e.species)" class="px windup" :src="atlasIcon('act-' + e.species)" alt="">
             <div class="pops">
-              <span v-for="p in enemyPops[e.uid] ?? []" :key="p.id" class="pop" :class="p.cls">{{ p.text }}</span>
+              <span v-for="p in enemyPops[e.uid] ?? []" :key="p.id" class="pop" :class="p.cls" :style="{ animationDelay: p.delay + 'ms', marginLeft: [0, -24, 24][p.lane] + 'px' }">{{ p.text }}</span>
             </div>
           </div>
           <div class="foe-name" :class="{ boss: e.boss, elite: e.elite }">
             {{ e.elite && !e.boss ? '精英 · ' : '' }}{{ e.name }}
           </div>
           <div class="hpbar">
+            <u :style="{ width: e.hp / e.maxHp * 100 + '%' }" />
             <span v-if="forecasts[e.uid]" class="loss" :style="{ left: Math.max(0, e.hp - forecasts[e.uid].max) / e.maxHp * 100 + '%', width: Math.min(e.hp, forecasts[e.uid].max) / e.maxHp * 100 + '%' }" />
             <i :style="{ width: `${Math.max(0, (100 * e.hp) / Math.max(1, e.maxHp))}%` }" /></div>
           <div class="foe-stats">
             <span class="stat"><img class="px s16" :src="uiIcon('heart')" alt="">{{ e.hp }}/{{ e.maxHp }}</span>
-            <span v-if="e.stun > 0" class="badge stun">缠绕 {{ e.stun }}</span>
+            <span v-if="e.stun > 0" class="badge stun">眩晕 {{ e.stun }}</span>
             <span v-if="e.burn > 0" class="badge burn">燃烧 {{ e.burn }}</span>
           </div>
         </div>
@@ -206,9 +267,10 @@ function moveCard(index: number, step: number) {
     <div class="table">
       <div class="side">
         <div class="portrait" :class="{ low: lowHp }">
-          <img class="px big" :src="hero" alt="">
+          <img v-if="weapon" class="px held" :src="blueprintIcon(weapon)" :style="gripStyle(action, frame, weapon)" alt="">
+          <img class="px big" :data-action="action" :data-frame="frame" :src="hero" alt="">
           <div class="pops">
-            <span v-for="p in playerPops" :key="p.id" class="pop" :class="p.cls">{{ p.text }}</span>
+            <span v-for="p in playerPops" :key="p.id" class="pop" :class="p.cls" :style="{ animationDelay: p.delay + 'ms', marginLeft: [0, -24, 24][p.lane] + 'px' }">{{ p.text }}</span>
           </div>
         </div>
         <div class="me">
@@ -420,8 +482,19 @@ function moveCard(index: number, step: number) {
   font-weight: 800;
   font-size: 15px;
   text-shadow: 0 2px 4px #000;
+  opacity:0;
   animation: float-up 1s ease-out forwards;
   white-space: nowrap;
+}
+.sprite .pops { bottom:0; pointer-events:none; }
+.sprite .pop { transform:translateX(-50%); animation-name:foe-number; }
+@keyframes foe-number {
+  from { top:38%; opacity:1; }
+  65% { opacity:1; }
+  to { top:0; opacity:0; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .pops .pop { opacity:1; animation:none; transform:translateX(-50%); }
 }
 .pop.dmg {
   color: #ffde8a;
@@ -1133,4 +1206,51 @@ function moveCard(index: number, step: number) {
   .battle .foes:not(.crowded) .foe .big { width:min(23vw,11vh); height:auto; }
   .battle .foes:not(.crowded) .foe.boss .big { width:min(32vw,15vh); }
 }
+.portrait .held { position:absolute; pointer-events:none; height:auto; max-width:none; }
+.portrait .big[data-action] { position:relative; display:block; animation:none; }
+
+.battle { --rim:#ffe4a773; --ground:#14120caa; }
+.battle.mine { --rim:#8cdafa80; --ground:#0a0915cc; }
+.sprite .windup { position:absolute; inset:0; width:100%; height:100%; opacity:0; pointer-events:none; }
+.battle .sprite::before { clip-path:none; background:radial-gradient(ellipse,var(--ground),transparent 72%); height:15%; bottom:-5%; }
+.battle .sprite > .px,.battle .portrait:not(.low) .big[data-action] {
+  filter:drop-shadow(-1px -1px 0 var(--rim)) drop-shadow(0 4px 3px #0d09156b);
+}
+@media(prefers-reduced-motion:no-preference) {
+  .foe[data-species="bat"] .big { animation:soar 1.4s ease-in-out infinite; }
+  .foe[data-species="slime"] .big { animation:pulse-gel 1.9s ease-in-out infinite; }
+  .foe.boss .big { animation-duration:3.8s; }
+  @keyframes soar { 50% { translate:0 -12%; } }
+  @keyframes pulse-gel { 50% { scale:1.05 .88; } }
+}
+@media(prefers-reduced-motion:reduce) {
+  .battle .sprite .big { animation:none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .battle:has(.foe.boss) .veil::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 68% 44%, transparent 22%, #42171480 70%, #100708eb);
+    animation: boss-arrival .85s ease-out both;
+  }
+  .foe.boss .foe-name { animation: boss-name .7s ease-out; }
+  @keyframes boss-arrival {
+    from { opacity: 0; }
+    28% { opacity: 1; }
+    to { opacity: 0; }
+  }
+  @keyframes boss-name {
+    35% { color: #ffebbb; text-shadow: 0 0 10px #ed893b; }
+  }
+}
+.hpbar u { position:absolute; inset:0 auto 0 0; background:#ffd98f; }
+.hpbar i { position:relative; }
+.hpbar .loss { z-index:1; }
+@media(prefers-reduced-motion:no-preference) {
+  .hpbar u { transition:width .38s .22s ease-out; }
+  .hpbar i { transition:width .13s .08s ease-out; }
+}
+@media(prefers-reduced-motion:reduce) { .hpbar i { transition:none; } }
 </style>

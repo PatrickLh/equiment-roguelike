@@ -21,6 +21,8 @@ export function spriteUrl(map: SpriteMap): string {
 }
 
 export function skillIcon(id: string): string {
+  const art = atlasIcon(id === 'strike' ? 'iron_sword' : id === 'defend' ? 'iron_wall' : id)
+  if (art) return art
   return spriteUrl(inventoryArt[id] ?? ICONS[id] ?? ICONS.swift_step)
 }
 

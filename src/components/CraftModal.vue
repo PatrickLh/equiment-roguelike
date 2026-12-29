@@ -8,7 +8,7 @@ import { rarityName, slotName, tierName } from '../ui/format'
 import { useController } from '../ui/use'
 import ItemCard from './ItemCard.vue'
 
-const props = defineProps<{ item: Item; again: boolean }>()
+const props = defineProps<{ item: Item; again: boolean; smithBefore: number }>()
 const emit = defineEmits<{ close: []; scrap: [item: Item]; more: [] }>()
 
 const c = useController()
@@ -39,7 +39,6 @@ function reveal(): void {
   for (const t of timers) window.clearTimeout(t)
   timers.length = 0
   forging.value = false
-  // The forge already rang when the rules rolled the item; this is the result's own note.
   c.audio.play(props.item.rarity >= 4 ? 'levelup' : props.item.rarity >= 2 ? 'learn' : 'pickup')
 }
 
@@ -49,7 +48,7 @@ function restart(): void {
   confirming.value = false
   forging.value = true
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return reveal()
-  for (const at of HIT_AT) timers.push(window.setTimeout(() => c.audio.play('hit'), at * FORGE_MS))
+  for (const at of HIT_AT) timers.push(window.setTimeout(() => c.audio.play('hammer'), at * FORGE_MS))
   timers.push(window.setTimeout(reveal, FORGE_MS))
 }
 
@@ -96,21 +95,23 @@ onBeforeUnmount(() => {
       <i v-for="(s, i) in sparks" :key="i" class="spark" :class="`w${s.wave}`" :style="{ '--tx': s.tx, '--ty': s.ty }" />
       <button class="doing" @click="reveal">锻造中 · 点击跳过</button>
     </div>
-    <div v-else class="reveal" :class="`r${item.rarity}`">
+    <div v-else class="reveal" role="dialog" aria-label="锻造完成" :class="`r${item.rarity}`">
       <div class="showcase">
         <i class="rays" />
+        <i class="seal" aria-hidden="true" />
         <div class="quality" aria-hidden="true">
           <i v-for="n in 6 + item.rarity * 4" :key="n"
             :style="{ '--angle': n * 137.5 + 'deg', '--distance': (3 + n % 4 * 0.65) + 'rem', animationDelay: n % 5 * 30 + 'ms' }" />
         </div>
         <span class="tile plain big"><img class="px" :src="blueprintIcon(item.bp)" alt=""></span>
         <div class="titles">
+          <p class="forged">锻造完成<span v-if="c.v.smithing.level > smithBefore"> · 锻造等级提升至 {{ c.v.smithing.level }}</span></p>
           <p class="rt">{{ name }}</p>
           <p class="muted"><b class="rt">{{ rarityName(item) }}</b> · {{ slotName[item.slot] }} · {{ tierName(item.tier) }}</p>
           <p class="muted small">{{ worn ? '对比已装备的' + BLUEPRINTS[worn.bp].name : '该部位尚未装备' }}</p>
         </div>
       </div>
-      <ItemCard :item="item" :compare="worn" class="detail scroll" />
+      <ItemCard showcase :item="item" :compare="worn" class="detail scroll" />
       <div class="acts">
         <button class="btn danger" @click="scrap">
           {{ confirming ? `确定销毁？+${sellPrice(item)} 金币` : `熔掉 +${sellPrice(item)} 金币` }}
@@ -422,5 +423,33 @@ onBeforeUnmount(() => {
 }
 @media (prefers-reduced-motion: reduce) {
   .quality { display: none; }
+}
+.showcase { isolation:isolate; padding-block:.65rem; border-bottom:1px solid var(--line-hi); }
+.showcase .big { flex:none; background:transparent; box-shadow:none; border:0; }
+.showcase .big img { filter:drop-shadow(0 3px 4px #080608); }
+.showcase .titles { min-width:0; }
+.showcase .titles .muted .rt { font-size:1rem; }
+.showcase .forged { font:.92rem var(--display); color:var(--gold-hi); letter-spacing:.25em; margin-bottom:.18rem; }
+.seal {
+  position:absolute; left:3.4rem; top:50%; width:4.1rem; aspect-ratio:1;
+  translate:-50% -50%; rotate:45deg; border:1px solid var(--rc);
+  outline:1px solid #eed4a475; outline-offset:4px;
+  background:radial-gradient(circle,#16111375,#171018de);
+  box-shadow:0 0 20px color-mix(in srgb,var(--rc) 42%,transparent);
+}
+.reveal .detail :deep(.head) { display:flex; align-items:center; justify-content:space-between; }
+.reveal .detail :deep(.names .offset) { font-size:.92rem; }
+@media(prefers-reduced-motion:no-preference) {
+  .showcase .big img { animation:temper .56s cubic-bezier(.2,.75,.3,1) both; }
+  .seal { animation:stamp .46s ease-out both; }
+  .showcase .titles { animation:inscribe .32s .08s both; }
+  .reveal .detail { animation:inscribe .3s .15s both; }
+  @keyframes temper {
+    from { scale:1.55; translate:0 -8px; opacity:0; filter:brightness(3); }
+    50% { scale:.93; opacity:1; filter:brightness(1.6) drop-shadow(0 0 6px var(--rc)); }
+    to { scale:1; }
+  }
+  @keyframes stamp { from { rotate:0deg; scale:.46; opacity:0; } }
+  @keyframes inscribe { from { opacity:0; translate:0 5px; } }
 }
 </style>

@@ -75,7 +75,7 @@ describe('rarity is derived, never rolled', () => {
   it('reads naturally at every skill level', () => {
     expect(skillDesc('fireball', 1)).toContain('1.5')
     expect(skillDesc('fireball', 3)).toContain('2.25')
-    expect(skillDesc('fireball', 2)).toContain('3 格')
+    expect(skillDesc('fireball', 2)).toContain('全体 · 1.875 倍火焰伤害')
     expect(skillDesc('thorn_bind', 3)).toContain('3 回合')
     expect(skillDesc('swift_step', 2)).toContain('+20%')
     expect(skillDesc('swift_step', 2)).not.toContain('{')
@@ -123,5 +123,23 @@ describe('dismantle and pages', () => {
     expect(g.st.village.pages).toBe(0)
     expect(g.st.village.blueprints).toContain('iron_sword')
     expect(g.exchangePages('leather_cap')).toBe(false)
+  })
+})
+
+describe('card descriptions outside battle', () => {
+  it('keeps a socketed skill independent of its original weapon', () => {
+    expect(skillDesc('fireball', 1)).not.toContain('点燃')
+    expect(skillDesc('fireball', 1, new Set(['ignite_ground']))).toContain('点燃 3 回合')
+    expect(skillDesc('lightning', 2)).not.toContain('连锁')
+    expect(skillDesc('lightning', 2, new Set(['chain']))).toContain('60%')
+    expect(skillDesc('armor_pierce', 2)).toContain('无视防御')
+    for (const bp of Object.values(BLUEPRINTS)) {
+      expect(bp.trait.desc).not.toMatch(/击退|冷却|沿途|每下一层|格内/)
+      for (const id of bp.skills) for (const level of [1, 2, 3]) {
+        const desc = skillDesc(id, level)
+        expect(desc).not.toBe('')
+        expect(desc).not.toMatch(/击退|冷却|直线|周围|格内|[{}]/)
+      }
+    }
   })
 })

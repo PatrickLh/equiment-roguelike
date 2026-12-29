@@ -7,12 +7,12 @@
   {
     "id": "wolf", "name": "森林狼", "kind": "normal", "tier": 1, "hp": 13, "atk": 4, "def": 1, "xp": 4, "gold": [1, 3], "sight": 7,
     "drops": [{ "id": "wolf_pelt", "chance": 0.6 }], "art": "beast", "palette": "grey",
-    "desc": "嗅觉灵敏，隔着很远就会扑上来。"
+    "desc": "循着血腥气追猎，擅长扑咬。"
   },
   {
     "id": "goblin", "name": "哥布林", "kind": "normal", "tier": 1, "hp": 15, "atk": 4, "def": 1, "xp": 5, "gold": [2, 5], "sight": 6, "ranged": 4,
     "drops": [{ "id": "iron_ore", "chance": 0.35 }], "art": "goblin", "palette": "green",
-    "desc": "会隔着几格扔石头，贴脸反而更安全。"
+    "desc": "用投石攻击。留意它的攻击意图，及时格挡。"
   },
   {
     "id": "spore", "name": "毒蘑菇", "kind": "normal", "tier": 1, "hp": 11, "atk": 3, "def": 0, "xp": 4, "gold": [2, 4], "sight": 4, "poison": 3,
@@ -22,7 +22,7 @@
   {
     "id": "goblin_chief", "name": "哥布林头目", "kind": "elite", "tier": 1, "hp": 48, "atk": 7, "def": 2, "xp": 18, "gold": [8, 14], "sight": 8, "ranged": 4,
     "drops": [{ "id": "iron_ore", "chance": 1, "min": 1, "max": 2 }], "art": "goblin", "palette": "elite",
-    "desc": "部族里最强壮的哥布林，必定带着一张图纸。"
+    "desc": "部族里最强壮的哥布林，击败后可获得图纸或残页。"
   },
   {
     "id": "treant", "name": "腐根树妖", "kind": "boss", "tier": 1, "hp": 55, "atk": 11, "def": 1, "xp": 45, "gold": [30, 45], "sight": 10,
@@ -35,7 +35,7 @@
   {
     "id": "bat", "name": "矿坑蝙蝠", "kind": "normal", "tier": 2, "hp": 22, "atk": 12, "def": 0, "xp": 7, "gold": [2, 4], "sight": 8, "erratic": true,
     "drops": [{ "id": "bat_wing", "chance": 0.6 }], "art": "bat", "palette": "dark",
-    "desc": "飞行路线毫无规律，很难预判它下一步落在哪里。"
+    "desc": "潜伏在矿坑顶壁，趁人不备俯冲袭击。"
   },
   {
     "id": "skeleton", "name": "骷髅矿工", "kind": "normal", "tier": 2, "hp": 36, "atk": 15, "def": 3, "xp": 9, "gold": [3, 7], "sight": 6,
@@ -55,13 +55,13 @@
   {
     "id": "skeleton_captain", "name": "骷髅队长", "kind": "elite", "tier": 2, "hp": 90, "atk": 20, "def": 5, "xp": 32, "gold": [15, 25], "sight": 8,
     "drops": [{ "id": "bone_shard", "chance": 1, "min": 2, "max": 3 }], "art": "skeleton", "palette": "elite",
-    "desc": "生前是矿卫队长，必定带着一张图纸。"
+    "desc": "生前是矿卫队长，击败后可获得图纸或残页。"
   },
   {
-    "id": "magma_golem", "name": "熔岩巨像", "kind": "boss", "tier": 2, "hp": 145, "atk": 23, "def": 5, "xp": 85, "gold": [60, 90], "sight": 10,
+    "id": "magma_golem", "name": "熔岩巨像", "kind": "boss", "tier": 2, "hp": 170, "atk": 29, "def": 5, "xp": 85, "gold": [60, 90], "sight": 10,
     "aoe": { "every": 4, "mult": 1.6 },
     "drops": [{ "id": "magma_core", "chance": 1 }, { "id": "mithril_ore", "chance": 1, "min": 2, "max": 3 }],
     "art": "golem", "palette": "boss2",
-    "desc": "矿坑最深处的熔岩巨像。每隔几回合会蓄力横扫周围，看到蓄力后，下一回合优先格挡。"
+    "desc": "矿坑最深处的熔岩巨像。每隔几回合会蓄力发动横扫，看到蓄力后，下一回合优先格挡。"
   }
 ]

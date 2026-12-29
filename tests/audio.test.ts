@@ -17,9 +17,12 @@ describe('scene audio', () => {
   it('keeps one music timer and independent gains through scene and visibility changes', () => {
     vi.useFakeTimers()
     vi.stubGlobal('window', globalThis)
+    const starts = vi.fn()
+    const noise = vi.fn()
+    const voices = vi.fn()
     const gains: { value: number; setTargetAtTime: ReturnType<typeof vi.fn> }[] = []
-    const param = () => ({ value: 0, setTargetAtTime: vi.fn(), setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() })
-    const node = () => ({ connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn(), frequency: param() })
+    const param = () => ({ value: 0, setTargetAtTime: vi.fn(), setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() })
+    const node = () => ({ connect: vi.fn(), disconnect: vi.fn(), start: starts, stop: vi.fn(), frequency: param() })
     vi.stubGlobal('AudioContext', class {
       currentTime = 0
       sampleRate = 100
@@ -30,14 +33,20 @@ describe('scene audio', () => {
         return { ...node(), gain }
       }
       createBuffer() { return { getChannelData: () => new Float32Array(100) } }
-      createBufferSource = node
-      createOscillator = node
+      createBufferSource() { noise(); return node() }
+      createOscillator() { voices(); return node() }
       createBiquadFilter = node
     })
     const audio = new AudioEngine()
     audio.setLevels({ music: 20, ambience: 0, effects: 85 })
     audio.unlock()
     expect(gains.slice(1, 4).map(g => g.value)).toEqual([0.2, 0.85, 0])
+    starts.mockClear()
+    audio.play('hit', 156)
+    expect(starts.mock.calls).toEqual([[.156], [.156]])
+    starts.mockClear()
+    audio.play('equip', 85)
+    expect(starts.mock.calls.map(([at]) => at)).toEqual([.185, .085, .185])
     audio.setHidden(true)
     expect(gains[0].setTargetAtTime).toHaveBeenLastCalledWith(0, 0, 0.02)
     audio.setMuted(true)
@@ -46,6 +55,20 @@ describe('scene audio', () => {
     audio.setMuted(false)
     audio.setLevels(defaultLevels)
     expect(gains[3].setTargetAtTime).toHaveBeenLastCalledWith(0.45, 0, 0.018)
+    // With music off, a mine boss still has air, a rumble and three water echoes.
+    audio.setLevels({ music: 0, effects: 0, ambience: 45 })
+    noise.mockClear()
+    voices.mockClear()
+    audio.music('boss', 'mine')
+    expect(noise).toHaveBeenCalledTimes(2)
+    expect(voices).toHaveBeenCalledTimes(3)
+    audio.music('boss', 'forest')
+    expect(noise).toHaveBeenCalledTimes(4)
+    expect(voices).toHaveBeenCalledTimes(3)
+    audio.setLevels({ music: 0, effects: 0, ambience: 0 })
+    audio.music('village')
+    expect(noise).toHaveBeenCalledTimes(4)
+    audio.setLevels(defaultLevels)
     for (const mode of ['village','forest','mine','boss','title','off'] as const) {
       audio.music(mode)
       audio.music(mode)

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { AFFIXES, BLUEPRINTS, SKILLS } from '../core/data'
-import { affixLine, itemBonuses, sellPrice, skillDesc, traitOf } from '../core/items'
+import { cardCost, affixLine, itemBonuses, sellPrice, skillDesc, traitOf } from '../core/items'
 import type { Item } from '../core/types'
 import { blueprintIcon, skillIcon } from '../ui/icons'
 import { deltaText, powerOf, rarityName, slotName, socketLabel, statIcon, statRows, statUnit, tierName } from '../ui/format'
 
-const props = withDefaults(defineProps<{ item: Item; compare?: Item | null; compact?: boolean; sticky?: boolean }>(), {
+const props = withDefaults(defineProps<{ item: Item; compare?: Item | null; showcase?: boolean; compact?: boolean; sticky?: boolean }>(), {
   compare: null,
   compact: false,
   // Keeps the action row in view while the rest of the card scrolls.
@@ -16,6 +16,7 @@ const props = withDefaults(defineProps<{ item: Item; compare?: Item | null; comp
 const name = computed(() => BLUEPRINTS[props.item.bp]?.name ?? props.item.bp)
 const rows = computed(() => statRows(itemBonuses(props.item), props.compare ? itemBonuses(props.compare) : null))
 const trait = computed(() => traitOf(props.item))
+const ownTraits = computed(() => new Set(trait.value?.id ? [trait.value.id] : []))
 const power = computed(() => powerOf(props.item))
 const powerDelta = computed(() => (props.compare ? power.value - powerOf(props.compare) : 0))
 // How far the craft rolled from the blueprint's base numbers.
@@ -29,13 +30,13 @@ const filled = computed(() => props.item.sockets.filter((s) => s !== null).lengt
 <template>
   <article class="card" :class="['r' + item.rarity, { compact }]">
     <header class="head">
-      <span class="tile plain" :class="'r' + item.rarity"><img class="px" :src="blueprintIcon(item.bp)" alt=""></span>
+      <span v-if="!showcase" class="tile plain" :class="'r' + item.rarity"><img class="px" :src="blueprintIcon(item.bp)" alt=""></span>
       <div class="names">
         <h3 class="rt">
-          {{ name }}
-          <small v-if="offsetText" class="offset">打造偏移 {{ offsetText }}</small>
+          {{ showcase ? "装备属性" : name }}
+          <small v-if="offsetText" class="offset">基础属性浮动 {{ offsetText }}</small>
         </h3>
-        <p class="sub"><b class="rt">{{ rarityName(item) }}</b> · {{ slotName[item.slot] }} · {{ tierName(item.tier) }}</p>
+        <p v-if="!showcase" class="sub"><b class="rt">{{ rarityName(item) }}</b> · {{ slotName[item.slot] }} · {{ tierName(item.tier) }}</p>
       </div>
       <div v-if="!compact" class="power" title="参考战力：按属性、技能和插孔估算，只用来比较">
         <span>战力</span>
@@ -56,8 +57,8 @@ const filled = computed(() => props.item.sockets.filter((s) => s !== null).lengt
     <div v-if="item.skill" class="skill">
       <img class="px s24" :src="skillIcon(item.skill.id)" alt="">
       <div>
-        <b>{{ SKILLS[item.skill.id]?.name }} <i>Lv.{{ item.skill.level }}</i> <em class="tag" :class="SKILLS[item.skill.id]?.kind === 'active' ? 'active' : 'passive'">{{ SKILLS[item.skill.id]?.kind === 'active' ? '主动' : '被动' }}</em></b>
-        <p>{{ skillDesc(item.skill.id, item.skill.level) }}</p>
+        <b>{{ SKILLS[item.skill.id]?.name }} <i>Lv.{{ item.skill.level }}</i> <em class="tag" :class="SKILLS[item.skill.id]?.kind === 'active' ? 'active' : 'passive'">{{ SKILLS[item.skill.id]?.kind === 'active' ? cardCost(item.skill.id, ownTraits) + ' 能量' : '被动' }}</em></b>
+        <p>{{ skillDesc(item.skill.id, item.skill.level, ownTraits) }}</p>
       </div>
     </div>
 

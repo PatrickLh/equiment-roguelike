@@ -10,27 +10,27 @@
 
   {
     "id": "wooden_staff", "name": "木质法杖", "slot": "weapon", "tier": 1, "base": { "atk": 5 }, "skills": ["fireball"],
-    "trait": { "id": "ignite_ground", "name": "余烬", "desc": "火球术释放后，沿途地面燃烧 2 回合，站在上面的敌人持续受伤。" },
+    "trait": { "id": "ignite_ground", "name": "余烬", "desc": "火球术点燃全体敌人 3 回合。" },
     "cost": { "wood": 4, "slime_gel": 1 }, "dungeon": "mist_forest", "art": "staff_wood"
   },
   {
     "id": "iron_sword", "name": "铁剑", "slot": "weapon", "tier": 1, "base": { "atk": 7 }, "skills": ["heavy_slash"],
-    "trait": { "id": "knockback", "name": "冲击", "desc": "普通攻击有 20% 几率把敌人击退 1 格。" },
+    "trait": { "id": "knockback", "name": "冲击", "desc": "打击有 20% 几率使目标眩晕 1 回合。" },
     "cost": { "iron_ore": 4, "wood": 2 }, "dungeon": "mist_forest", "art": "sword_iron"
   },
   {
     "id": "leather_cap", "name": "皮帽", "slot": "helmet", "tier": 1, "base": { "def": 1, "hp": 6 }, "skills": ["iron_wall"],
-    "trait": { "id": "rest_on_descend", "name": "安稳", "desc": "每下一层恢复 15% 生命。" },
+    "trait": { "id": "rest_on_descend", "name": "安稳", "desc": "普通战或精英战获胜后，恢复最大生命的 15%。" },
     "cost": { "wolf_pelt": 3 }, "dungeon": "mist_forest", "art": "cap"
   },
   {
     "id": "leather_armor", "name": "皮甲", "slot": "armor", "tier": 1, "base": { "def": 3, "hp": 10 }, "skills": [],
-    "trait": { "id": "thorns", "name": "硬皮", "desc": "受到攻击时，对攻击者反弹 2 点伤害。" },
+    "trait": { "id": "thorns", "name": "硬皮", "desc": "受到敌人攻击并损失生命时，反弹 2 点伤害。" },
     "cost": { "wolf_pelt": 5, "slime_gel": 2 }, "dungeon": "mist_forest", "art": "armor_leather"
   },
   {
     "id": "traveler_amulet", "name": "旅者护符", "slot": "amulet", "tier": 1, "base": { "def": 1, "hp": 5 }, "skills": ["swift_step"],
-    "trait": { "id": "gold_bonus", "name": "拾金", "desc": "获得的金币 +30%。" },
+    "trait": { "id": "gold_bonus", "name": "拾金", "desc": "结算时，带回的战利品金币增加 30%。" },
     "cost": { "iron_ore": 3, "wolf_pelt": 2 }, "dungeon": "mist_forest", "art": "amulet"
   },
   {
@@ -41,7 +41,7 @@
 
   {
     "id": "mystic_staff", "name": "神秘法杖", "slot": "weapon", "tier": 2, "base": { "atk": 11 }, "skills": ["lightning"],
-    "trait": { "id": "chain", "name": "连锁", "desc": "雷电术会从第一个目标连锁到 3 格内的第二个敌人，造成 60% 伤害。" },
+    "trait": { "id": "chain", "name": "连锁", "desc": "雷电术额外命中另一名敌人，伤害倍率为主目标的 60%。" },
     "cost": { "mithril_ore": 4, "bat_wing": 2 }, "dungeon": "old_mine", "art": "staff_mystic"
   },
   {
@@ -62,12 +62,12 @@
 
   {
     "id": "rotroot_staff", "name": "腐根之杖", "slot": "weapon", "tier": 2, "base": { "atk": 12 }, "skills": ["thorn_bind"],
-    "trait": { "id": "fire_power", "name": "腐火", "desc": "你造成的所有火焰伤害 +30%。" },
+    "trait": { "id": "fire_power", "name": "腐火", "desc": "火焰技能的直接伤害加成 +30%。" },
     "cost": { "rotroot_heart": 1, "wood": 6, "iron_ore": 3 }, "dungeon": "mist_forest", "boss": true, "art": "staff_rotroot"
   },
   {
     "id": "magma_greatsword", "name": "熔核巨剑", "slot": "weapon", "tier": 2, "base": { "atk": 17 }, "skills": ["magma_slash"],
-    "trait": { "id": "burn_on_hit", "name": "炽刃", "desc": "普通攻击会点燃敌人 3 回合。" },
+    "trait": { "id": "burn_on_hit", "name": "炽刃", "desc": "打击点燃目标 3 回合。" },
     "cost": { "magma_core": 1, "mithril_ore": 8, "salamander_scale": 4 }, "dungeon": "old_mine", "boss": true, "art": "sword_magma"
   }
 ]

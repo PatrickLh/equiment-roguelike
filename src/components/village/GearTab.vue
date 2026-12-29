@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { BLUEPRINTS, SKILLS } from '../../core/data'
 import { MAX_ACTIVE_SKILLS } from '../../core/formulas'
-import { contentUid, itemSkills, skillDesc } from '../../core/items'
+import { cardCost, contentUid, itemSkills, skillDesc } from '../../core/items'
 import { SLOT_NAMES, SLOT_TYPES } from '../../core/types'
 import type { Item, SkillInst, SlotType } from '../../core/types'
 import { availableActives, previewSocket } from '../../core/village'
@@ -15,6 +15,7 @@ const c = useController()
 const { tab } = c
 // Index of the socket waiting for a part.
 const filling = ref<number | null>(null)
+const detail = ref<HTMLElement | null>(null)
 const picker = ref<HTMLElement | null>(null)
 
 const slots = computed(() => SLOT_TYPES.map((slot) => ({ slot, item: c.v.equip[slot] ?? null })))
@@ -73,7 +74,7 @@ const passives = computed(() => {
   return out
 })
 
-const cooldown = (inst: SkillInst): number => SKILLS[inst.id]?.cooldown ?? 0
+const energy = (inst: SkillInst) => cardCost(inst.id, c.stats.value.traits)
 
 // ---------- actions ----------
 
@@ -85,6 +86,10 @@ function pick(uid: number | null, slot: SlotType): void {
     return
   }
   view.gearUid = uid
+  nextTick(() => {
+    if (matchMedia('(max-width:700px)').matches) detail.value?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+    else if (detail.value) detail.value.scrollTop = 0
+  })
 }
 
 const candidate = ref<number | null>(null)
@@ -154,7 +159,7 @@ function unequip(): void {
       </button>
 
     </aside>
-    <section class="detail scroll">
+    <section ref="detail" class="detail scroll">
       <header v-if="current" class="equipped">
         <img class="px s24" :src="slotIcon(current.slot)" alt="">
         {{ SLOT_NAMES[current.slot] }}
@@ -219,7 +224,8 @@ function unequip(): void {
             <img class="px s32" :src="skillIcon(row.inst.id)" alt="">
             <span class="text">
               <b>{{ skillName(row.inst) }}</b>
-              <small>Lv.{{ row.inst.level }} · 冷却 {{ cooldown(row.inst) }} 回合</small>
+              <small>Lv.{{ row.inst.level }} · {{ energy(row.inst) }} 能量</small>
+              <small class="wrap">{{ skillDesc(row.inst.id, row.inst.level, c.stats.value.traits) }}</small>
             </span>
             <button class="btn icon ghost sm" title="关闭" aria-label="关闭" @click="c.toggleSkill(row.inst.uid)">✕</button>
           </template>
@@ -230,8 +236,8 @@ function unequip(): void {
         <span class="tile plain"><img class="px" :src="skillIcon(a.id)" alt=""></span>
         <span class="text">
           <b>{{ skillName(a) }} <em class="tag active">{{ skillTag(a.id) }}</em></b>
-          <small>Lv.{{ a.level }} · 冷却 {{ cooldown(a) }} 回合</small>
-          <small class="wrap">{{ skillDesc(a.id, a.level) }}</small>
+          <small>Lv.{{ a.level }} · {{ energy(a) }} 能量</small>
+          <small class="wrap">{{ skillDesc(a.id, a.level, c.stats.value.traits) }}</small>
         </span>
         <span class="btn sm">启用</span>
       </button>

@@ -1,5 +1,5 @@
 import { AFFIXES, BLUEPRINTS, SKILLS } from './data'
-import { levelStats } from './formulas'
+import { levelStats, skillMult } from './formulas'
 import { SLOT_TYPES } from './types'
 import type {
   AffixInst,
@@ -146,26 +146,38 @@ export function affixLine(a: AffixInst): string {
   return `${def.desc.replace('{v}', String(a.value))}（${def.name}·${STRENGTH_MARKS[a.strength - 1] ?? a.strength}）`
 }
 
-const trim = (n: number) => String(Math.round(n * 100) / 100)
+export function cardCost(id: string, traits?: ReadonlySet<string>): number {
+  if (id === 'armor_pierce' && traits?.has('pierce_cd')) return 0
+  return SKILLS[id]?.energy ?? 1
+}
 
-export function skillDesc(id: string, level: number): string {
+export function skillEffect(id: string, level: number, traits?: ReadonlySet<string>) {
+  const e = SKILLS[id]?.effect
+  if (!e) return
+  return {
+    ...e, mult: skillMult(e.mult, level),
+    stun: e.stun ? e.stun + (id === 'thorn_bind' ? Math.floor((level - 1) / 2) : 0) : 0,
+    burn: id === 'fireball' && traits?.has('ignite_ground') ? 3 : e.burn ? e.burn + level - 1 : 0,
+    chain: id === 'lightning' && traits?.has('chain') ? .6 : 0,
+  }
+}
+
+export function skillDesc(id: string, level: number, traits?: ReadonlySet<string>): string {
   const def = SKILLS[id]
   if (!def) return ''
-  let text = def.desc
-  if (def.effect) {
-    const e = def.effect
-    text = text.replace('{mult}', trim(e.mult * (1 + 0.25 * (level - 1))))
-    if (e.type === 'line') text = text.replace('{range}', String(e.range))
-    if (e.type === 'around') {
-      if (e.stun) text = text.replace('{stun}', String(e.stun + Math.floor((level - 1) / 2)))
-      if (e.burn) text = text.replace('{burn}', String(e.burn + level - 1))
-    }
-  }
   if (def.passive) {
     const val = def.passive.value + def.passive.perLevel * (level - 1)
-    text = text.replace('{v}', `${Math.round(val * 100)}%`)
+    return (def.desc ?? '').replace('{v}', Math.round(val * 100) + '%')
   }
-  return text
+  const e = skillEffect(id, level, traits)
+  if (!e) return ''
+  const element = e.element === 'fire' ? '火焰' : e.element === 'lightning' ? '雷电' : '物理'
+  const parts = [(e.target === 'all' ? '全体' : '单体') + ' · ' + Number(e.mult.toFixed(3)) + ' 倍' + element + '伤害']
+  if (e.ignoreDef) parts.push('无视防御')
+  if (e.stun) parts.push('眩晕 ' + e.stun + ' 回合')
+  if (e.burn) parts.push('点燃 ' + e.burn + ' 回合')
+  if (e.chain) parts.push('连锁另一目标（倍率 ' + e.chain * 100 + '%）')
+  return parts.join('，') + '。'
 }
 
 export function sellPrice(item: Item): number {

@@ -72,6 +72,7 @@ function collect(c: Ctx, it: FloorItem, quiet = false): void {
         return
       }
       v.potions++
+      run.foundPotions = (run.foundPotions ?? 0) + 1
       break
     case 'scroll':
       if (v.scrolls >= CONSUMABLES.scroll.max) {
@@ -79,6 +80,7 @@ function collect(c: Ctx, it: FloorItem, quiet = false): void {
         return
       }
       v.scrolls++
+      run.foundScrolls = (run.foundScrolls ?? 0) + 1
       break
   }
   c.emit({ t: 'pickup', kind: it.kind, id: it.id, qty: it.qty })
@@ -289,9 +291,11 @@ export function buyWare(c: Ctx, index: number): boolean {
   ware.sold = true
   if (ware.kind === 'potion') {
     v.potions++
+    run.foundPotions = (run.foundPotions ?? 0) + 1
     c.note(`买下治疗药水（${ware.price} 金币）。`, 'good')
   } else if (ware.kind === 'scroll') {
     v.scrolls++
+    run.foundScrolls = (run.foundScrolls ?? 0) + 1
     c.note(`买下回程券（${ware.price} 金币）。`, 'good')
   } else if (ware.kind === 'material' && ware.id) {
     collect(c, { kind: 'material', id: ware.id, qty: ware.qty })
@@ -327,6 +331,15 @@ function battleVictory(c: Ctx): void {
     c.note(`首战奖励！师父已将狼皮 ×${qty} 存入村庄，可打造皮帽。`, 'good')
   }
   const node = currentNode(c)
+  const { stats, traits } = playerView(c)
+  if (node?.kind !== 'boss' && traits.has('rest_on_descend')) {
+    const amount = Math.min(stats.maxHp - run.player.hp, Math.round(stats.maxHp * .15))
+    if (amount > 0) {
+      run.player.hp += amount
+      c.emit({ t: 'heal', amount })
+      c.note(`安稳恢复了 ${amount} 点生命。`, 'good')
+    }
+  }
   if (node?.kind === 'boss') {
     c.emit({ t: 'clear' })
     finishRun(c, 'cleared')
@@ -408,6 +421,7 @@ export function battlePotion(c: Ctx): boolean {
     return false
   }
   v.potions--
+  if (run.foundPotions) run.foundPotions--
   const amount = Math.min(max - p.hp, Math.round(max * (CONSUMABLES.potion.healPct ?? 0.4)))
   p.hp += amount
   c.emit({ t: 'heal', amount })
@@ -434,10 +448,29 @@ export function usePotion(c: Ctx): void {
     return
   }
   v.potions--
+  if (run.foundPotions) run.foundPotions--
   const amount = Math.min(max - p.hp, Math.round(max * (CONSUMABLES.potion.healPct ?? 0.4)))
   p.hp += amount
   c.emit({ t: 'heal', amount })
   c.note(`喝下治疗药水，恢复 ${amount} 点生命。`, 'good')
+}
+
+// Abandonment skips banking, salvage, boss credit and clear rewards.
+export function abandonRun(c: Ctx): void {
+  const run = activeRun(c)
+  if (!run || c.st.pending || run.player.hp <= 0) return
+  const v = c.st.village
+  v.potions = Math.max(0, v.potions - (run.foundPotions ?? 0))
+  v.scrolls = Math.max(0, v.scrolls - (run.foundScrolls ?? 0))
+  if (run.apprenticePelts) {
+    const left = (v.bag.wolf_pelt ?? 0) - run.apprenticePelts
+    if (left > 0) v.bag.wolf_pelt = left
+    else delete v.bag.wolf_pelt
+    v.apprenticeReward = false
+  }
+  c.st.run = null
+  c.st.lastResult = null
+  c.note('已退出副本，未带回战利品。', 'info')
 }
 
 export function useScroll(c: Ctx): void {

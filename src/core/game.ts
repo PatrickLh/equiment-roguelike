@@ -235,6 +235,11 @@ export class Game {
     this.flush()
   }
 
+  abandonRun(): void {
+    this.begin()
+    R.abandonRun(this.ctx)
+  }
+
   scroll(): void {
     this.begin()
     R.useScroll(this.ctx)

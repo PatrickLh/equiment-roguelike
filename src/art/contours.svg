@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 360" fill="none" stroke="#dbc8a0" stroke-width=".7">
+  <defs>
+    <path id="hill" d="M-38 72C13 125 8 15 75 38S92 103 136 110 154 184 110 180 52 234 17 211 -15 198 -38 199Z"/>
+    <g id="ridge">
+      <use href="#hill"/><use href="#hill" transform="translate(6 11) scale(.9)"/>
+      <use href="#hill" transform="translate(13 22) scale(.8)"/>
+      <use href="#hill" transform="translate(21 36) scale(.68)"/>
+      <use href="#hill" transform="translate(27 49) scale(.56)"/>
+      <use href="#hill" transform="translate(34 62) scale(.45)"/>
+      <use href="#hill" transform="translate(40 75) scale(.33)"/>
+    </g>
+    <path id="peak" d="M0 14 11 0 22 14M5 8l4-2 2 2 3-2 3 4m-6-10-2 6m1 3-3 4m5-4-2 5"/>
+  </defs>
+  <use href="#ridge" transform="translate(-18 0)"/>
+  <use href="#ridge" transform="translate(314 354) rotate(180)"/>
+  <use href="#peak" x="240" y="49"/><use href="#peak" x="258" y="55"/>
+  <use href="#peak" x="34" y="290"/><use href="#peak" x="52" y="294"/>
+  <path d="M170 0Q140 60 198 92T210 185Q135 250 170 360M177 0Q147 57 205 90T217 188Q142 252 177 360"/>
+</svg>

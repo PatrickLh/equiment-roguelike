@@ -62,6 +62,7 @@ onBeforeUnmount(() => {
   </TransitionGroup>
   <Transition name="veil">
     <div v-if="overlay.on" class="veil" :class="`tone-${overlay.tone}`">
+      <div v-if="overlay.destination" class="vista" :class="overlay.destination" aria-hidden="true" />
       <div class="veil-card">
         <h1>{{ overlay.title }}</h1>
         <p v-if="overlay.sub">{{ overlay.sub }}</p>
@@ -202,4 +203,28 @@ onBeforeUnmount(() => {
   .stage:has(.battle) ~ .toasts .toast { font-size:.8rem; }
   .stage:has(.battle) ~ .toasts .toast:not(:last-child) { display:none; }
 }
+
+.veil { overflow:hidden; isolation:isolate; }
+.vista {
+  position:absolute; inset:0; z-index:-1; opacity:.52;
+  background:url('./art/world.png') center top / max(100vw,200dvh) auto no-repeat;
+  mask-image:linear-gradient(transparent,#000 26%,#0005 50%,#000 76%,transparent);
+}
+.vista.mist_forest { background-position:center bottom; }
+.vista.old_mine { background:url('./art/mine.webp') center / cover; }
+.tone-light .vista { opacity:.18; }
+.veil-card { max-width:92vw; text-shadow:0 2px 8px #09070a; }
+.tone-light .veil-card { text-shadow:none; }
+.veil-card::before { height:1.7rem; width:14rem; background:url('./art/crest.svg') center/contain no-repeat; opacity:1; }
+@media(prefers-reduced-motion:no-preference) {
+  .vista { animation: vista-in 2.6s cubic-bezier(.18,.66,.3,1) both; }
+  .veil-card::after { animation: rule-in .72s ease-out both; }
+  @keyframes vista-in { from { transform:scale(1.14) translateY(2%); } to { transform:scale(1.025); } }
+  @keyframes rule-in { from { scale:0 1; } }
+}
+@media(prefers-reduced-motion:reduce) {
+  .veil-card { animation:none; }
+  .veil-enter-active,.veil-leave-active { transition-duration:.12s; }
+}
+
 </style>

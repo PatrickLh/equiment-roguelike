@@ -87,6 +87,9 @@ async function main() {
     chrome.kill()
     process.exit(errors ? 1 : 0)
   }
+  if (query.includes('reduced')) await send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+  })
   await send('Page.navigate', { url: previewUrl })
 
   if (query === 'scenes') {
@@ -122,8 +125,10 @@ async function main() {
   }
 
   // Poll until the page's session reports itself done.
-  for (let i = 0; i < 120; i++) {
-    await sleep(500)
+  const transient = query.includes('preview') && /casting|counter|intro|passage|effects|reveal/.test(query)
+  const polls = transient ? 1200 : 120
+  for (let i = 0; i < polls; i++) {
+    await sleep(transient ? 16 : 500)
     const res = await send('Runtime.evaluate', {
       expression: `(() => {
         const el = document.getElementById('smoke-result')
@@ -174,10 +179,22 @@ async function main() {
           console.log(icons.result.value)
         }
         const params = new URL(previewUrl).searchParams
-        const scene = params.has('mix') ? 'audio'
+        const scene = params.has('reveal') ? 'reveal'
+          : params.has('effects') ? 'chain'
+          : params.has('trail') ? (params.get('stop') === '1' ? 'camp' : params.get('stop') === '2' ? 'cache' : 'chest')
+          : params.has('intro') ? 'intro'
+          : params.has('victory') ? 'victory'
+          : params.has('passage') ? 'passage'
+          : params.has('abandon') ? 'abandon'
+          : params.has('mine') && params.has('route') ? 'mine-route'
+          : params.has('mine') && params.has('forecast') ? 'mine-battle'
+          : params.has('mix') ? 'audio'
           : params.has('result') ? (params.has('bosscheck') ? 'defeat' : 'result')
           : params.has('profile') ? 'profile'
           : params.has('square') ? 'village'
+          : params.has('outfit') ? 'outfit'
+          : params.has('casting') ? 'casting'
+          : params.has('counter') ? 'counter'
           : params.has('forecast') ? 'battle'
           : params.has('bosscheck') ? 'boss'
           : ['depart', 'gear', 'store', 'shop', 'title', 'route'].find(name => params.has(name)) ?? 'smithy'
@@ -186,7 +203,7 @@ async function main() {
       }
       break
     }
-    if (i === 119) throw new Error('TIMEOUT ' + JSON.stringify(facts))
+    if (i === polls - 1) throw new Error('TIMEOUT ' + JSON.stringify(facts))
   }
   chrome.kill()
   process.exit(0)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { actions } from '../ui/motion'
 import { computed } from 'vue'
 import { canAfford } from '../core/village'
 import { BLUEPRINTS, DUNGEON_LIST, DUNGEONS, SKILLS } from '../core/data'
@@ -47,7 +48,7 @@ const choices = computed(() =>
     }
   }),
 )
-const hero = computed(() => heroIcon('down', c.look.value.armor, c.look.value.helmet))
+const hero = computed(() => result.value?.outcome === 'dead' ? actions.fall[3] : heroIcon('down', c.look.value.armor, c.look.value.helmet))
 const lootKey = (r: RunResult, list: 'gained' | 'lost', i: number): string => `${r.dungeon}:${list}:${i}`
 </script>
 
@@ -87,7 +88,7 @@ const lootKey = (r: RunResult, list: 'gained' | 'lost', i: number): string => `$
             <h3 class="section-title">{{ result.outcome === 'dead' ? '抢救成功' : '带回村庄' }} · {{ result.gained.length }} 项</h3>
             <p v-if="!result.gained.length" class="dim small">两手空空。</p>
             <ul class="loot">
-              <li v-for="(e, i) in result.gained" :key="lootKey(result, 'gained', i)">
+              <li v-for="(e, i) in result.gained" :style="{ '--order': Math.min(i, 7) }" :key="lootKey(result, 'gained', i)">
                 <span class="tile plain small"><img class="px" :src="lootIcon(e)" alt=""></span>
                 <span>{{ lootName(e) }}</span><b>×{{ e.qty }}</b>
               </li>
@@ -160,7 +161,7 @@ h1 img { width:1.8rem; height:1.8rem; }
 .expedition,.summary dl div { display:flex; align-items:center; gap:1rem; }
 .result-portrait { background:url('../art/seal.svg') center/contain no-repeat; display:grid; place-items:center; width:5.4rem; height:5.4rem; flex:none; }
 .result-portrait > .px { width:5.2rem; height:5.2rem; }
-.result-portrait > .fallen { transform:rotate(90deg); filter:grayscale(.8); }
+.result-portrait > .fallen { transform:translateY(-25%); filter:grayscale(.8); }
 .summary dl div { justify-content:space-between; margin-top:.65rem; padding:.45rem 1.4rem; background:#d6d1c531; clip-path:polygon(3% 0,97% 0,100% 50%,97% 100%,3% 100%,0 50%); }
 .summary dd { font-size:1.25rem; }
 .loot li { display:grid; grid-template-columns:auto 1fr minmax(4rem,auto); align-items:center; gap:.55rem; border-bottom:1px solid var(--line); padding:.15rem 0; }
@@ -253,4 +254,34 @@ footer { flex-wrap: wrap; }
   .titles::after { width:100%; }
   .result h1 { font-size:1.6rem; }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .result.gold h1 { position: relative; }
+  .result.gold h1::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, #ffe5a7, transparent);
+    box-shadow: 0 0 8px #ffc67666;
+    animation: victory-line .85s .12s ease-out both;
+  }
+  @keyframes victory-line {
+    from { scale: 0 1; opacity: 0; }
+    50% { opacity: 1; }
+    to { scale: 1 1; opacity: 0; }
+  }
+}
+
+@media(prefers-reduced-motion:no-preference) {
+  .result.gold h1 img { animation:crown-in .62s ease-out both; }
+  .result.gold .loot li { animation:tally-in .28s calc(.16s + var(--order,0) * 55ms) ease-out both; }
+  @keyframes crown-in {
+    from { opacity:0; scale:1.45; }
+    54% { filter:drop-shadow(0 0 9px #ffd076); scale:.95; }
+    to { opacity:1; scale:1; }
+  }
+  @keyframes tally-in { from { opacity:0; translate:0 5px; } }
+}
+
 </style>

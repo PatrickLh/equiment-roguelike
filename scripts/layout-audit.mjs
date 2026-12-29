@@ -2,7 +2,17 @@
 function inspect() {
   const labels = el => el.tagName.toLowerCase() + '.' + [...el.classList].slice(0,2).join('.')
   const scroll = [], bad = new Set(), boxes = []
-  const walker = document.createTreeWalker(document.querySelector('dialog[open]') ?? document.querySelector('main'), NodeFilter.SHOW_TEXT)
+  const origin = document.querySelector('.screen:not(.battling) .origin')
+  if (origin) {
+    const dock = document.querySelector('.dock').getBoundingClientRect()
+    const status = document.querySelector('.status').getBoundingClientRect()
+    for (const marker of [origin, ...document.querySelectorAll('.node.reach')]) {
+      const r = marker.getBoundingClientRect()
+      if (r.bottom > dock.top || r.top < status.bottom && r.left < status.right)
+        bad.add('route marker overlaps HUD')
+    }
+  }
+  const walker = document.createTreeWalker(document.querySelector('dialog[open],.craft .reveal') ?? document.querySelector('main'), NodeFilter.SHOW_TEXT)
   while (walker.nextNode()) {
     const node = walker.currentNode, el = node.parentElement
     const label = node.data.trim().slice(0,9)
@@ -23,7 +33,7 @@ function inspect() {
       boxes.push({x,l,t,b,label,node})
     }
   }
-  for (const el of document.querySelectorAll(document.querySelector('dialog[open]') ? 'dialog[open],dialog[open] *' : 'main *')) {
+  for (const el of document.querySelectorAll(document.querySelector('dialog[open],.craft .reveal') ? ':is(dialog[open],.craft .reveal),:is(dialog[open],.craft .reveal) *' : 'main *')) {
     if (!el.clientWidth || !el.checkVisibility({visibilityProperty:true}) || el.closest('svg,.host')) continue
     const dx=el.scrollWidth-el.clientWidth,dy=el.scrollHeight-el.clientHeight
     const css=getComputedStyle(el)
@@ -42,7 +52,7 @@ export async function audit(send, sleep) {
   await send('DOM.enable')
   await send('CSS.enable')
   let errors=0
-  for(const page of ['forge&square','forecast','bosscheck','title','route','mix','bosscheck&result','apprentice&result']) {
+  for(const page of ['forge&square','forge&reveal','forecast','bosscheck','title','route','route&mine','forecast&mine','mix','bosscheck&result','apprentice&result']) {
     // Start each fixture at a consistent size before cycling through the viewports.
     await send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false})
     await send('Emulation.setTouchEmulationEnabled',{enabled:false})
@@ -75,11 +85,14 @@ export async function audit(send, sleep) {
       for(const [width,height] of [[1280,720],[1440,900],[1366,768],[1024,640],[768,1024],[844,390],[390,844],[360,740],[320,568]]) {
         await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<900})
         await send('Emulation.setTouchEmulationEnabled',{enabled:width<900})
+        if (view.startsWith('route')) {
+          await evaluate("document.querySelector('.host').scrollTop = document.querySelector('.host').scrollHeight")
+        }
         await sleep(65)
         if (width === 1280 || width === 390) {
           // Check actual glyph usage on Chinese text nodes, including inherited menu styles.
           await evaluate(`document.fonts.ready.then(() => {
-            const scope = document.querySelector('dialog[open]') ?? document.querySelector('main')
+            const scope = document.querySelector('dialog[open],.craft .reveal') ?? document.querySelector('main')
             for (const el of scope.querySelectorAll('*')) {
               const chinese = [...el.childNodes].some(n => n.nodeType === 3 && /[一-龥]/.test(n.data))
               el.toggleAttribute('data-audit-han', chinese && el.checkVisibility({visibilityProperty:true}))

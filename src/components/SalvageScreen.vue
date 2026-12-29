@@ -3,7 +3,8 @@ import { computed, ref } from 'vue'
 import { DUNGEONS } from '../core/data'
 import { lootEntries } from '../core/run'
 import type { LootEntry } from '../core/types'
-import { heroIcon, slotIcon } from '../ui/icons'
+import { actions } from '../ui/motion'
+import { slotIcon } from '../ui/icons'
 import { lootIcon, lootName, sameLoot, sortByValue } from '../ui/format'
 import { useController } from '../ui/use'
 
@@ -35,7 +36,7 @@ function toggle(e: LootEntry): void {
   <div class="salvage">
     <div class="panel box scroll">
       <header class="head">
-        <div class="fallen"><img class="px" :src="heroIcon('down', c.look.value.armor, c.look.value.helmet)" alt=""></div>
+        <div class="fallen"><img class="px" :src="actions.fall[3]" alt=""></div>
         <div>
           <h1>你倒下了</h1>
           <p class="muted">
@@ -120,7 +121,7 @@ function toggle(e: LootEntry): void {
   width: 3.6rem;
   height: 3.6rem;
   margin-top: 1.2rem;
-  transform: rotate(90deg);
+  transform: translateY(-25%);
   filter: grayscale(0.8);
 }
 h1 {

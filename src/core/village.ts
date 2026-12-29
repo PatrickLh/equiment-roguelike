@@ -98,6 +98,8 @@ export function equipItem(c: Ctx, uid: number): boolean {
   if (old) v.warehouse.push(old)
   v.equip[item.slot] = item
   syncEnabled(c.st, true)
+  c.emit({ t: 'equip', item })
+  c.note(`已装备 · ${BLUEPRINTS[item.bp]?.name ?? item.bp}`, 'good')
   return true
 }
 

@@ -12,10 +12,14 @@ export type Elem = 'physical' | 'fire' | 'lightning'
 
 // ---------- content definitions ----------
 
-export type SkillEffect =
-  | { type: 'line'; range: number; element: Elem; mult: number; firstOnly?: boolean; ignoreDef?: boolean }
-  | { type: 'adjacent'; element: Elem; mult: number; knockback?: number; ignoreDef?: boolean }
-  | { type: 'around'; element: Elem; mult: number; stun?: number; burn?: number }
+export interface SkillEffect {
+  target: 'one' | 'all'
+  element: Elem
+  mult: number
+  ignoreDef?: boolean
+  stun?: number
+  burn?: number
+}
 
 export interface PassiveEffect {
   type: 'dodge' | 'damage_taken'
@@ -27,8 +31,8 @@ export interface SkillDef {
   id: string
   name: string
   kind: 'active' | 'passive'
-  desc: string
-  cooldown?: number
+  desc?: string
+  energy?: number
   effect?: SkillEffect
   passive?: PassiveEffect
 }
@@ -305,6 +309,9 @@ export interface LootEntry {
 export type RunStatus = 'active' | 'dead' | 'escaped' | 'cleared'
 
 export interface RunState {
+  // Unspent expedition supplies already included in village inventory.
+  foundPotions?: number
+  foundScrolls?: number
   apprenticePelts?: number
   dungeon: string
   rng: number
@@ -390,6 +397,7 @@ export interface GameState {
 export type NoteKind = 'info' | 'good' | 'bad' | 'skill'
 
 export type Ev =
+  | { t: 'enemyAction'; uid: number; kind: Exclude<Intent['kind'], 'idle'> }
   | { t: 'msg'; text: string; kind?: NoteKind }
   | { t: 'hit'; amount: number; crit?: boolean; player: boolean; elem?: Elem; uid?: number }
   | { t: 'heal'; amount: number }
@@ -400,11 +408,13 @@ export type Ev =
   | { t: 'node'; id: number; kind: NodeKind }
   | { t: 'shake'; power: number }
   | { t: 'flash'; color: number }
+  | { t: 'chain'; uid: number }
   | { t: 'status'; text: string; color: number; uid?: number }
   | { t: 'playerDie' }
   | { t: 'escape' }
   | { t: 'clear' }
   | { t: 'craft'; item: Item }
+  | { t: 'equip'; item: Item }
   | { t: 'smithLevel'; level: number }
   | { t: 'learn'; blueprint: string }
   | { t: 'card'; uid: number; id: string; target?: number; cost: number }

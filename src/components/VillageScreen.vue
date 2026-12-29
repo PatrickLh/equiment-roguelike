@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { gripStyle } from '../ui/motion'
 import { computed, nextTick, onMounted, ref, type Component } from 'vue'
 import { BLUEPRINTS, CONSUMABLES, SKILLS } from '../core/data'
 import { smithXpToNext } from '../core/formulas'
@@ -214,7 +215,10 @@ function openSlot(slot: SlotType): void {
           <p v-else-if="c.v.apprenticeReward && !c.v.stats.crafts">狼皮已入库，去铁匠铺打造并穿上皮帽。</p>
           <p v-else>{{ readyCount ? '材料齐了，有 ' + readyCount + ' 张图纸可以打造。' : '远征收集材料，回村锻造装备。' }}</p>
         </aside>
-        <img class="px traveler" :src="hero" alt="">
+        <div class="traveler">
+          <img v-if="c.v.equip.weapon" class="px carried" :src="blueprintIcon(c.v.equip.weapon.bp)" :style="gripStyle('idle', 0, c.v.equip.weapon.bp)" alt="">
+          <img class="px figure" :src="hero" alt="">
+        </div>
       </div>
       <div v-else class="content" :key="tab"><component :is="panel" /></div>
     </section>
@@ -289,7 +293,9 @@ function openSlot(slot: SlotType): void {
 .rail button:is(.chosen,.active),.tabs button:not(.active):hover { background:var(--path); color:var(--ink); text-shadow:none; outline:none; }
 .rail :is(.chosen,.active:focus-visible)::before { content:''; position:absolute; left:-1.65rem; width:1.5rem; height:1.5rem; background:var(--pointer); }
 .encounter { position:absolute; left:54%; bottom:10%; width:min(32rem,44vw); transform:translateX(-50%); display:grid; justify-items:center; gap:1.8rem; }
-.traveler { height:clamp(75px,14vh,150px); filter:drop-shadow(0 5px 3px #241612aa); }
+.traveler .carried { position:absolute; height:auto; }
+.traveler .figure { position:relative; height:100%; }
+.traveler { position:relative; aspect-ratio:1; height:clamp(75px,14vh,150px); filter:drop-shadow(0 5px 3px #241612aa); }
 .speech { --paper:polygon(5% 0,95% 0,100% 26%,99% 70%,94% 83%,52% 83%,52% 100%,48% 83%,6% 83%,1% 70%,0 26%); position:relative; isolation:isolate; padding:.7rem 9% 2.4rem; color:#291f19; text-shadow:none; clip-path:var(--paper); background:#4c3928; font:1.26rem/1.48 var(--display); }
 .speech::before { content:''; position:absolute; inset:1.5px; clip-path:var(--paper); background:url('../art/paper.svg'),linear-gradient(#f4e8d8,#dfcbb3); z-index:-1; }
 .speech b { display:block; font:1rem/1.5 var(--font); color:#4b4643; border-bottom:1px solid #816c5c66; margin:0 0 .3rem -.5rem; }

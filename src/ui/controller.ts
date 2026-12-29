@@ -2,6 +2,7 @@
 // snapshot out, plus sound, notes and the save file.
 import { computed, reactive, ref, shallowRef } from 'vue'
 import type { ComputedRef, ShallowRef } from 'vue'
+import { contact } from './motion'
 import { Game } from '../core/game'
 import { cardView, enemiesOf, intentDamage } from '../core/battle'
 import { BLUEPRINTS, CONSUMABLES, DUNGEONS, MONSTERS, materialName } from '../core/data'
@@ -12,7 +13,7 @@ import type { DismantleChoice } from '../core/village'
 import type { BattleCard, EventKind, Ev, GameState, Intent, Item, LootEntry, NodeKind, NoteKind, RouteNode, SlotType, VillageState, Ware } from '../core/types'
 import { AudioEngine, defaultLevels, readLevels, type Channel } from '../audio/sfx'
 import type { MusicMode, Sfx } from '../audio/sfx'
-import { itemIcon, materialIcon, monsterIcon, tileIcon } from './icons'
+import { itemIcon, materialIcon, monsterIcon, tileIcon, uiIcon } from './icons'
 
 export const SAVE_KEY = 'west-roguelike-glm-v2-save'
 const LEVEL_KEY = 'west-roguelike-glm-v2-levels'
@@ -32,6 +33,7 @@ export interface Look {
 }
 
 export interface EnemyView {
+  species: string
   uid: number
   name: string
   icon: string
@@ -103,6 +105,7 @@ export interface EdgeView {
 }
 
 export interface RouteView {
+  origin: { x: number; y: number }
   nodes: NodeView[]
   edges: EdgeView[]
   height: number
@@ -166,12 +169,10 @@ const EVENT_SFX: Partial<Record<Ev['t'], Sfx>> = {
   die: 'die',
   pickup: 'pickup',
   levelup: 'levelup',
-  node: 'stairs',
-  craft: 'craft',
+  equip: 'equip',
   smithLevel: 'levelup',
   learn: 'learn',
   escape: 'clear',
-  clear: 'clear',
   playerDie: 'death',
 }
 
@@ -193,7 +194,10 @@ export const NODE_TITLES: Record<NodeKind, string> = {
 }
 
 function nodeTitle(n: RouteNode): string {
-  if (n.kind === 'event') return '未知事件'
+  if (n.kind === 'event') {
+    if (!n.done) return '未知事件'
+    return n.event === 'heal' ? '篝火' : n.event === 'shop' ? '行商' : '散落的行囊'
+  }
   if (n.kind === 'boss') return 'Boss'
   if (n.kind === 'elite') return '精英战'
   if (n.kind === 'chest') return '宝箱'
@@ -202,6 +206,9 @@ function nodeTitle(n: RouteNode): string {
 
 function nodeIconOf(n: RouteNode, dungeon: string): string {
   switch (n.kind) {
+    case 'event':
+      if (!n.done) return tileIcon('stairs')
+      return n.event === 'heal' ? uiIcon('heart') : n.event === 'shop' ? itemIcon('gold') : tileIcon('chest')
     case 'combat':
       return monsterIcon(n.enemies[0] ?? 'slime')
     case 'elite':
@@ -246,7 +253,7 @@ export class Controller {
   }
 
   readonly tab = ref('home')
-  readonly overlay = reactive({ on: false, title: '', sub: '', tone: 'dark' as Tone })
+  readonly overlay = reactive({ on: false, title: '', sub: '', destination: '', tone: 'dark' as Tone })
   readonly audio = new AudioEngine()
   // The node whose sheet is open, and the cycle index for keyboard selection.
   readonly picking = ref<number | null>(null)
@@ -294,7 +301,7 @@ export class Controller {
       const foes = enemiesOf(run)
       const labelOf = (m: (typeof foes)[number]): EnemyView['intent'] => {
         if (m.burn > 0 && m.hp <= 3) return { kind: 'idle', label: '燃烧致死', damage: null }
-        if (m.stun > 0) return { kind: 'idle', label: '被缠绕', damage: null }
+        if (m.stun > 0) return { kind: 'idle', label: '眩晕', damage: null }
         const it = m.intent ?? { kind: 'idle' as const }
         if (it.kind === 'attack' || it.kind === 'sweep') {
           const d = intentDamage(view.stats.def, m, it)
@@ -312,6 +319,7 @@ export class Controller {
         const def = MONSTERS[m.id]
         return {
           uid: m.uid,
+          species: m.id,
           name: def?.name ?? m.id,
           icon: monsterIcon(def?.id ?? 'slime'),
           hp: m.hp,
@@ -375,10 +383,15 @@ export class Controller {
           icon: nodeIconOf(n, run.dungeon),
           title: nodeTitle(n),
           danger: n.kind === 'boss' || n.kind === 'elite',
-          unknown: n.kind === 'event',
+          unknown: n.kind === 'event' && !n.done,
         }
       })
-      const edges: EdgeView[] = []
+      // The visual entrance uses the same origin as the travel animation.
+      const origin = { x: 50, y: height - 18 }
+      const edges: EdgeView[] = nodes.filter(n => run.route.layers[0].includes(n.id)).map(n => ({
+        from: -1, to: n.id, x1: origin.x, y1: origin.y, x2: n.x, y2: n.y,
+        active: run.cursor < 0 && n.reachable, walked: n.done,
+      }))
       for (const n of run.route.nodes) {
         const p = posOf(n)
         for (const to of run.route.edges[n.id] ?? []) {
@@ -390,12 +403,13 @@ export class Controller {
             y1: p.y,
             x2: q.x,
             y2: q.y,
-            active: (reachable.has(to) && n.id === run.cursor) || (run.cursor < 0 && n.layer === 0 && reachable.has(to)),
-            walked: n.id === run.cursor || (run.cursor < 0 && n.layer === 0),
+            active: reachable.has(to) && n.id === run.cursor,
+            walked: n.done && !!nodeOf(run.route, to)?.done,
           })
         }
       }
       return {
+        origin,
         nodes,
         edges,
         height,
@@ -481,8 +495,13 @@ export class Controller {
     }
     if (!fresh.length) return
     this.notes.value = [...this.notes.value, ...fresh].slice(-80)
-    this.toasts.value = [...this.toasts.value.slice(-3), ...fresh].slice(-4)
-    for (const n of fresh) {
+    // Arrival details and battle ribbons replace generic notifications, not the log.
+    const arrival = events.some(e => e.t === 'node' && (e.kind === 'event' || e.kind === 'chest'))
+    const ribbon = events.some(e => e.t === 'battleStart' || (e.t === 'battleEnd' && e.won && this.state.value.lastResult))
+    const forging = events.some(e => e.t === 'craft')
+    const visible = ribbon || forging ? [] : fresh.filter(n => arrival ? n.kind === 'bad' : n.kind !== 'skill')
+    this.toasts.value = arrival || ribbon || forging ? visible : [...this.toasts.value.slice(-3), ...visible].slice(-4)
+    for (const n of visible) {
       window.setTimeout(() => {
         this.toasts.value = this.toasts.value.filter((t) => t.id !== n.id)
       }, 2800)
@@ -490,29 +509,46 @@ export class Controller {
   }
 
   private sound(events: Ev[]): void {
-    // A single sweep can hit four enemies. Mix one impact per sound per command.
-    const played = new Set<Sfx>()
-    const playOnce = (sound: Sfx) => {
-      if (played.has(sound)) return
-      played.add(sound)
-      this.audio.play(sound)
+    // Simultaneous area damage shares one impact. Staggered attacks land separately.
+    const moving = !matchMedia('(prefers-reduced-motion: reduce)').matches
+    const played = new Set<string>()
+    let impactAt = 0
+    let enemy = 0
+    const playOnce = (sound: Sfx, ms = 0) => {
+      const key = sound + '/' + ms
+      if (played.has(key)) return
+      played.add(key)
+      this.audio.play(sound, moving ? ms : 0)
+    }
+    const arrival = events.find(e => e.t === 'node')
+    const discovery = arrival && (arrival.kind === 'event' || arrival.kind === 'chest')
+    if (discovery) {
+      const run = this.state.value.run
+      const event = run && nodeOf(run.route, arrival.id)?.event
+      playOnce(arrival.kind === 'chest' ? 'chest' : event === 'heal' ? 'camp' : event === 'shop' ? 'coin' : 'pickup')
     }
     for (const e of events) {
+      if (discovery && (e.t === 'pickup' || e.t === 'heal')) continue
       if (e.t === 'card') {
+        if (e.id !== 'defend') impactAt = contact.hero
         playOnce(SKILL_SFX[e.id] ?? (e.id === 'defend' ? 'block' : 'slash'))
       } else if (e.t === 'block') {
-        playOnce('block')
+        playOnce('block', impactAt)
+      } else if (e.t === 'enemyAction') {
+        impactAt = contact.foe + enemy++ * contact.stagger
+      } else if (e.t === 'chain') {
+        impactAt += contact.chain
       } else if (e.t === 'battleStart') {
         this.audio.play(e.boss ? 'door' : 'warn')
       } else if (e.t === 'battleEnd') {
-        playOnce(e.won ? 'clear' : 'death')
+        playOnce(e.won ? 'clear' : 'death', impactAt + 90)
       } else if (e.t === 'hit') {
-        playOnce(e.player ? 'hurt' : e.crit ? 'crit' : 'hit')
+        playOnce(e.player ? 'hurt' : e.crit ? 'crit' : 'hit', impactAt)
       } else if (e.t === 'pickup' && e.kind === 'gold') {
-        this.audio.play('coin')
+        playOnce('coin', impactAt + 45)
       } else {
         const sfx = EVENT_SFX[e.t]
-        if (sfx) playOnce(sfx)
+        if (sfx) playOnce(sfx, impactAt)
       }
     }
   }
@@ -525,7 +561,7 @@ export class Controller {
       if (run && run.status === 'active') mode = run.battle?.from === 'boss' ? 'boss' : run.dungeon === 'old_mine' ? 'mine' : 'forest'
       else if (st.pending?.type !== 'salvage' && st.lastResult?.outcome !== 'dead') mode = 'village'
     }
-    this.audio.music(mode)
+    this.audio.music(mode, run?.dungeon === 'old_mine' ? 'mine' : 'forest')
   }
 
   private click(): void {
@@ -575,7 +611,7 @@ export class Controller {
     this.started.value = true
     const run = this.state.value.run
     if (run && run.status === 'active') {
-      void this.arrive(DUNGEONS[run.dungeon]?.name ?? '', this.progressLine(), 'dark', () => this.publish(), 1000)
+      void this.arrive(DUNGEONS[run.dungeon]?.name ?? '', this.progressLine(), 'dark', () => this.publish(), 1000, run.dungeon)
     } else {
       this.publish()
     }
@@ -590,13 +626,14 @@ export class Controller {
   }
 
   // Covers the screen, swaps what is underneath while it is hidden, then reveals it.
-  private async arrive(title: string, sub: string, tone: Tone, change: () => void, hold: number): Promise<void> {
+  private async arrive(title: string, sub: string, tone: Tone, change: () => void, hold: number, destination = 'village'): Promise<void> {
     if (this.busy.value) return
     this.busy.value = true
     this.selecting.value = null
     this.askScroll.value = false
     this.picking.value = null
-    Object.assign(this.overlay, { title, sub, tone, on: true })
+    Object.assign(this.overlay, { title, sub, tone, destination, on: true })
+    this.audio.play('passage')
     await delay(480)
     change()
     await delay(hold)
@@ -617,6 +654,7 @@ export class Controller {
       title: '你倒下了',
       sub: run ? `倒在第 ${run.steps} 站` : '',
       tone: 'red',
+      destination: '',
       on: true,
     })
     await delay(1000)
@@ -710,7 +748,7 @@ export class Controller {
     const d = DUNGEONS[id]
     if (!d) return
     this.audio.unlock()
-    void this.arrive(d.name, `节点远征 · 最上层是 ${MONSTERS[d.boss]?.name ?? 'Boss'}`, 'dark', () => this.act((g) => g.enterDungeon(id)), 1300)
+    void this.arrive(d.name, `节点远征 · 最上层是 ${MONSTERS[d.boss]?.name ?? 'Boss'}`, 'dark', () => this.act((g) => g.enterDungeon(id)), 1300, id)
   }
 
   // ---------- the route ----------
@@ -825,6 +863,13 @@ export class Controller {
   battlePotion(): void {
     if (!this.state.value.run?.battle || this.busy.value) return
     this.act((g) => g.battlePotion())
+  }
+
+  abandonRun(): void {
+    const { run, pending } = this.state.value
+    if (this.busy.value || this.dying.value || pending || run?.status !== 'active' || run.player.hp <= 0) return
+    this.click()
+    void this.arrive('返回铁匠村', '已放弃本次远征，未带回战利品', 'dark', () => this.act(g => g.abandonRun()), 800)
   }
 
   // A scroll ends the run, so it always asks first.

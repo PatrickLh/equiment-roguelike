@@ -5,6 +5,8 @@
 import { createApp, defineComponent, h, nextTick } from 'vue'
 import App from './App.vue'
 import './style.css'
+import { rollItem } from './core/craft'
+import { BLUEPRINTS, DUNGEONS } from './core/data'
 import { Controller } from './ui/controller'
 import { provideController } from './ui/use'
 
@@ -99,8 +101,8 @@ function checkResultIcons() {
   }
 }
 
-async function preview() {
-  await sleep(550)
+async function preview(delay = 550) {
+  await sleep(delay)
   const marker = document.createElement('div')
   marker.id = 'smoke-result'
   marker.hidden = true
@@ -184,10 +186,12 @@ async function run(): Promise<void> {
       return preview()
     }
     if (!params.has('square')) await press('.places .smith')
-    if (params.has('preview')) return preview()
+    if (params.has('preview') && !params.has('reveal')) return preview()
     await press('.smith .actions button')
-    await press('.forge .doing')
+    if (params.has('reveal')) await sleep(1100)
+    else if (document.querySelector('.forge .doing')) await press('.forge .doing')
     if (!document.querySelector('.reveal .quality i')) throw new Error('Missing quality burst')
+    if (params.has('reveal') && params.has('preview')) return preview(190)
     await sleep(430)
     await press('.reveal .primary')
     if (c.v.equip.helmet?.bp !== 'leather_cap') throw new Error('Equip failed')
@@ -235,23 +239,68 @@ async function run(): Promise<void> {
     return
   }
 
+  if (params.has('casting')) {
+    c.v.equip.weapon = rollItem(c.state.value, BLUEPRINTS.mystic_staff)
+  }
+  if (params.has('outfit')) {
+    for (const id of ['chainmail', 'leather_cap', 'mithril_sword']) {
+      const piece = rollItem(c.state.value, BLUEPRINTS[id])
+      c.v.equip[piece.slot] = piece
+    }
+  }
   const mine = params.has('mine')
   if (mine) c.v.unlocked.push('old_mine')
   c.enterDungeon(mine ? 'old_mine' : 'mist_forest')
+  if (params.has('passage') && params.has('preview')) return preview(830)
   await waitIdle()
-  const scene = document.querySelector<HTMLCanvasElement>('.screen canvas')
-  if (mine ? scene?.dataset.scene !== 'mine' || scene.width !== 384
-    : !document.querySelector('.screen .world.forest')) throw new Error('Missing dungeon scene')
+  if (mine) {
+    const scene = document.querySelector<HTMLImageElement>('.world.mine img.cavern')
+    await scene?.decode()
+    if (!scene?.naturalWidth || !scene.classList.contains('ready')) throw new Error('Missing mine artwork')
+  } else if (!document.querySelector('.screen .world.forest')) throw new Error('Missing forest')
+  if (document.querySelectorAll('.map .edge.active').length !== c.route.value?.reachCount)
+    throw new Error('Entrance paths do not match available nodes')
   report.push(`dungeon=${c.screen.value} reach=${c.route.value?.reachCount ?? 0}`)
   if (measure) await measureScreen('route')
-  if (params.has('route') && params.has('preview')) return preview()
+  if (params.has('route') && params.has('preview')) {
+    await Promise.all(document.getAnimations().filter(a => a.effect?.getComputedTiming().iterations === 1)
+      .map(a => a.finished.catch(() => undefined)))
+    return preview()
+  }
 
   for (let step = 0; step < 3; step++) {
     const r = c.route.value
     if (!r) break
     const reach = r.nodes.filter((n) => n.reachable)
     if (!reach.length) break
-    if (params.has('bosscheck')) {
+    if (params.has('trail')) {
+      const run = c.state.value.run!
+      const node = run.route.nodes.find(n => n.id === reach[0].id)!
+      node.kind = step === 0 ? 'chest' : 'event'
+      node.event = step === 0 ? null : step === 1 ? 'heal' : 'cache'
+      if (step === 1) run.player.hp -= 3
+      c.state.value = { ...c.state.value }
+      await nextTick()
+      if (step && !c.route.value!.nodes.find(n => n.id === node.id)?.unknown) throw new Error('Event revealed before arrival')
+      c.pick(node.id)
+      await nextTick()
+      document.querySelector<HTMLButtonElement>('.sheet-foot .primary')!.click()
+      await sleep(660)
+      const panel = document.querySelector('.discovery')
+      const title = ['宝箱', '篝火', '散落的行囊'][step]
+      if (run.steps !== step + 1 || panel?.querySelector('b')?.textContent !== title ||
+        !panel.textContent?.includes(step === 1 ? '生命 +3' : '金币 ×') ||
+        document.querySelector('.node.current .mark') || panel.scrollWidth > panel.clientWidth)
+        throw new Error('Unexpected discovery ' + step + ' ' + panel?.textContent)
+      report.push(title)
+      if (params.has('preview') && step === Number(params.get('stop') ?? 0)) return preview(0)
+      if (step === 2) {
+        await sleep(2600)
+        if (document.querySelector('.discovery')) throw new Error('Discovery did not close')
+      }
+      continue
+    }
+    if (params.has('bosscheck') || params.has('abandon') || params.has('victory')) {
       const run = c.state.value.run!
       run.loot.materials = { wolf_pelt: 3, iron_ore: 2 }
       run.loot.gold = 15
@@ -271,9 +320,43 @@ async function run(): Promise<void> {
       await click('.loot-sheet button')
       const node = run.route.nodes.find(n => n.id === reach[0].id)!
       node.kind = 'boss'
-      node.enemies = ['treant', 'slime', 'wolf', 'goblin']
+      node.enemies = [DUNGEONS[run.dungeon].boss, 'slime', 'wolf', 'goblin']
       c.go(node.id)
       await sleep(550)
+      if (document.querySelector('.world.combat')?.getBoundingClientRect().width !== innerWidth)
+        throw new Error('Boss scenery does not fill the viewport')
+      if (!document.querySelector('.encounter.major strong')?.textContent) throw new Error('Missing boss introduction')
+      if (params.has('intro') && params.has('preview')) return preview(0)
+      if (params.has('victory')) {
+        run.steps = run.route.layers.length
+        for (const m of run.monsters) m.hp = 1
+        run.battle!.hand = [{ id: 'fireball', uid: 9876, level: 1 }]
+        run.battle!.energy = 3
+        c.state.value = { ...c.state.value }
+        await nextTick()
+        await click('.hand .card')
+        await sleep(350)
+        if (!document.querySelector('.result.gold .loot li') || c.state.value.lastResult?.outcome !== 'cleared')
+          throw new Error('Missing victory ledger')
+        checkResultIcons()
+        if (params.has('preview')) return preview()
+        report.push('victory=ok')
+        break
+      }
+      if (params.has('abandon')) {
+        const before = JSON.stringify(c.v)
+        await click('.exit-key')
+        if (params.has('preview')) return preview()
+        await click('.exit-menu .primary')
+        if (!c.state.value.run?.battle || document.querySelector('.exit-menu[open]')) throw new Error('Cancel failed')
+        await click('.exit-key')
+        await click('.exit-menu .abandon')
+        await waitIdle()
+        if (c.screen.value !== 'village' || c.state.value.run || JSON.stringify(c.v) !== before)
+          throw new Error('Abandonment changed inventory or did not return to village')
+        report.push('abandon=ok')
+        break
+      }
       if (params.has('preview') && !params.has('result')) return preview()
       const foes = document.querySelectorAll('.battle .foe')
       const actors = document.querySelectorAll<HTMLImageElement>('.battle .sprite img.big, .battle .portrait img.big')
@@ -288,6 +371,8 @@ async function run(): Promise<void> {
       run.player.hp = 1
       for (const m of run.monsters) m.intent = { kind: 'attack', mult: 4 }
       await click('.battle .end')
+      await sleep(650)
+      if (!document.querySelector('.portrait [data-action="fall"][data-frame="3"]')) throw new Error('Missing defeat pose')
       await waitIdle()
       await click('.salvage footer .primary')
       if (!document.querySelector('.salvage footer p')) throw new Error('No loss review')
@@ -307,15 +392,20 @@ async function run(): Promise<void> {
     if (params.has('effects')) {
       const run = c.state.value.run!
       const node = run.route.nodes.find(n => n.id === reach[0].id)!
+      c.v.equip.weapon = rollItem(c.state.value, BLUEPRINTS.mystic_staff)
       node.enemies = ['slime', 'wolf']
       c.go(node.id)
       await sleep(450)
       const b = run.battle!
+      if (!document.querySelector('.encounter:not(.major)')) throw new Error('Missing encounter cue')
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
       const ids = ['defend', 'strike', 'heavy_slash', 'lightning', 'armor_pierce', 'thorn_bind', 'magma_slash', 'fireball']
       for (const m of run.monsters) m.hp = m.maxHp = 500
       for (const [i, id] of ids.entries()) {
+        if (params.has('preview') && id !== 'lightning') continue
         if (id === 'fireball') for (const m of run.monsters) m.hp = 1
         b.hand = [{ id, uid: 8000+i, level: 1 }]
+        if (params.has('preview')) b.hand.push({ id:'defend', uid:9820, level:1 }, { id:'strike', uid:9821, level:1 })
         b.energy = 3
         c.state.value = { ...c.state.value }
         await nextTick()
@@ -323,13 +413,34 @@ async function run(): Promise<void> {
         document.querySelector<HTMLButtonElement>('.hand .card')!.click()
         if (c.selecting.value !== null) c.targetEnemy(run.monsters[0].uid)
         await nextTick()
-        if (document.querySelectorAll('.battle-fx i').length <= previous) throw new Error('No effect ' + id)
+        if (reduced && document.querySelector('.battle-fx i, .battle-fx canvas')) throw new Error('Motion enabled')
+        if (!reduced && document.querySelectorAll('.battle-fx i').length <= previous) throw new Error('No effect ' + id)
+        if (id === 'lightning' && !reduced) {
+          if (!document.querySelector('.battle-fx [data-chain]')) throw new Error('Missing chain arc')
+          if (params.has('preview')) return preview(205)
+        }
         await sleep(80)
       }
-      if (run.battle || document.querySelectorAll('.battle-fx i').length < 50) throw new Error('Missing final dissolve')
+      if (!document.querySelector('.encounter')?.textContent?.includes('战斗胜利')) throw new Error('Missing victory cue')
+      if (run.battle || document.querySelectorAll('.battle-fx canvas').length !== (reduced ? 0 : 2)) throw new Error('Missing final dissolve')
       await sleep(1000)
       if (document.querySelector('.battle-fx i')) throw new Error('Effects leaked')
-      report.push('8 cards, double KO, effects cleaned')
+      const map = c.route.value!
+      const walked = map.edges.filter(edge => edge.walked)
+      const paths = map.edges.filter(edge => edge.active)
+      if (walked.length !== 1 || walked[0].from !== -1 || walked[0].to !== node.id ||
+          paths.length !== map.reachCount || paths.some(edge => edge.from !== node.id))
+        throw new Error('Route highlighted an unvisited branch')
+      const toggle = document.querySelector<HTMLButtonElement>('.log-toggle')
+      if (toggle?.offsetWidth) {
+        toggle.click()
+        await nextTick()
+        if (!document.querySelector<HTMLElement>('.log.expanded')?.offsetHeight) throw new Error('Log did not open')
+        window.dispatchEvent(new KeyboardEvent('keydown', { key:'Escape' }))
+        await nextTick()
+        if (document.querySelector('.log.expanded')) throw new Error('Log did not close')
+      }
+      report.push('8 cards, double KO, effects cleaned, route checked')
       break
     }
     if (params.has('forecast')) {
@@ -341,17 +452,21 @@ async function run(): Promise<void> {
       go.click()
       go.click()
       await sleep(120)
-      if (!document.querySelector('.map .hero')) throw new Error('Missing traveler')
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !document.querySelector('.map [data-walking="true"]')) throw new Error('Missing walking frame')
       await sleep(600)
       const b = c.battle.value!
       if (c.state.value.run?.steps !== 1 || b.enemies.length !== 2) throw new Error('Unexpected step count')
+      if (params.has('outfit')) {
+        const blade = document.querySelector<HTMLImageElement>('.portrait .held')
+        if (!blade?.src.includes('mithril_sword')) throw new Error('Equipped weapon missing')
+      }
       const index = b.hand.findIndex(h => h.targeted && h.playable)
       document.querySelectorAll<HTMLButtonElement>('.hand button')[index].click()
       await nextTick()
       if (getComputedStyle(document.querySelector('.host')!).visibility !== 'hidden') throw new Error('Map over battle')
       const labels = document.querySelectorAll('.foe .forecast')
       if (labels.length !== 2 || !document.querySelector('.round-chip strong')) throw new Error('Missing forecasts')
-      if (params.has('preview')) return preview()
+      if (params.has('preview') && !params.has('casting') && !params.has('counter')) return preview()
       const header = document.querySelector('.round-chip')!.getBoundingClientRect()
       const intent = document.querySelector('.foe .intent')!.getBoundingClientRect()
       await sleep(350)
@@ -361,6 +476,31 @@ async function run(): Promise<void> {
       document.querySelector<HTMLElement>('.foe')!.click()
       await nextTick()
       if (c.selecting.value !== null || c.battle.value!.energy >= b.energy) throw new Error('Card not resolved')
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const pose = params.has('casting') ? 'cast' : 'attack'
+        if (!document.querySelector('.portrait [data-action="' + pose + '"]')) throw new Error('Missing ' + pose)
+        if (params.has('casting') && params.has('preview')) {
+          await sleep(175)
+          return preview(0)
+        }
+        if (params.has('outfit')) {
+          const frame = document.querySelector<HTMLImageElement>('.portrait .big')
+          if (!frame?.src.startsWith('data:image/png')) throw new Error('Outfit was lost during attack')
+          report.push('equipped attack')
+          break
+        }
+        await sleep(410)
+        if (!document.querySelector('.portrait [data-action="idle"]')) throw new Error('Attack did not reset')
+        c.endBattleTurn()
+        await nextTick()
+        if (!document.querySelector('.portrait [data-action="hurt"]')) throw new Error('Missing recoil')
+        const foes = [...document.querySelectorAll<HTMLImageElement>('.foe .windup')]
+        if (!foes.some(img => img.getAnimations().length && img.naturalWidth > 0)) throw new Error('Missing enemy pose')
+        if (params.has('counter') && params.has('preview')) {
+          await sleep(128)
+          return preview(0)
+        }
+      }
       break
     }
     c.go(reach[0].id)

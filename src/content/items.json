@@ -1,4 +1,4 @@
 {
   "potion": { "name": "治疗药水", "desc": "恢复 40% 最大生命。", "price": 25, "healPct": 0.4, "max": 5 },
-  "scroll": { "name": "回程券", "desc": "立刻带着全部战利品回到村庄。Boss 房间内无法使用。", "price": 60, "max": 3 }
+  "scroll": { "name": "回程券", "desc": "在路线图上使用，带回全部战利品。战斗中无法使用。", "price": 60, "max": 3 }
 }

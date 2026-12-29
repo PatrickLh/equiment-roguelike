@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useOutfit } from '../ui/outfit'
+import { heading, steps } from '../ui/motion'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { DUNGEONS, MONSTERS } from '../core/data'
 import { lootEntries } from '../core/run'
@@ -8,7 +10,6 @@ import { xpToNext } from '../core/formulas'
 import { heroIcon, itemIcon, monsterIcon, uiIcon } from '../ui/icons'
 import { useController } from '../ui/use'
 import type { NodeView } from '../ui/controller'
-import Backdrop from './Backdrop.vue'
 import WorldScene from './WorldScene.vue'
 import BattleOverlay from './BattleOverlay.vue'
 import UtilBar from './UtilBar.vue'
@@ -18,6 +19,7 @@ const { state, stats, boss, battle, route, shop, busy, dying, notes, askScroll }
 
 const hostEl = ref<HTMLElement | null>(null)
 const hurt = ref(false)
+const logOpen = ref(false)
 let hurtRaf = 0
 let hurtTimer = 0
 
@@ -35,11 +37,22 @@ const lines = computed(() => notes.value.slice(-6))
 const inBattle = computed(() => !!battle.value)
 const potions = computed(() => c.v.potions)
 const scrolls = computed(() => c.v.scrolls)
+const exitMenu = ref<HTMLDialogElement | null>(null)
 const pouch = ref<HTMLDialogElement | null>(null)
 const loot = computed(() => run.value ? sortByValue(lootEntries(run.value.loot)) : [])
+const forfeited = computed(() => {
+  const r = run.value
+  const items = loot.value.map(e => `${lootName(e)} ×${e.qty}`)
+  if (r?.foundPotions) items.push(`治疗药水 ×${r.foundPotions}`)
+  if (r?.foundScrolls) items.push(`回程券 ×${r.foundScrolls}`)
+  if (r?.apprenticePelts) items.push(`赠礼狼皮 ×${r.apprenticePelts}`)
+  return items.join('　')
+})
 const lootGold = computed(() => run.value?.loot.gold ?? 0)
 const picking = computed(() => c.picking.value)
-const hero = computed(() => heroIcon('down', c.look.value.armor, c.look.value.helmet))
+const dressed = useOutfit(c.look)
+const walking = ref('')
+const hero = computed(() => walking.value ? dressed(walking.value) : heroIcon('down', c.look.value.armor, c.look.value.helmet))
 
 // The node sheet reads its data through the controller so the rules stay the
 // single source of truth for what a node holds.
@@ -87,6 +100,7 @@ function nodeClass(n: NodeView): string[] {
 }
 
 function tapNode(n: NodeView): void {
+  logOpen.value = false
   if (n.reachable) c.pick(n.id)
 }
 
@@ -94,18 +108,16 @@ function tapNode(n: NodeView): void {
 
 // The current node is kept around 55% viewport height; at the start (no node
 // yet) the strip shows its bottom, where layer 0 waits.
+function cameraTarget(host: HTMLElement, node: Element | null): number {
+  if (!node) return host.scrollHeight
+  const top = node.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop
+  return Math.max(0, Math.min(top - host.clientHeight * .55, host.scrollHeight - host.clientHeight))
+}
+
 function scrollToCurrent(): void {
   const host = hostEl.value
   if (!host) return
-  const cur = host.querySelector('.node.current') as HTMLElement | null
-  let top = host.scrollHeight
-  if (cur) {
-    top = cur.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop - host.clientHeight * 0.55
-  }
-  top = Math.max(0, Math.min(top, host.scrollHeight))
-  // Instant on purpose: smooth programmatic scrolling silently fails in
-  // headless browsers, and the sheet's own animation covers the transition.
-  host.scrollTo({ top, behavior: 'auto' })
+  host.scrollTop = cameraTarget(host, host.querySelector('.node.current'))
 }
 
 watch(
@@ -131,7 +143,55 @@ function flinch(): void {
 }
 
 // Effects play against the positions before the move, so they must run before the scene syncs.
+const discovery = ref<{ title: string; items: { icon: string; text: string }[] } | null>(null)
+const cue = ref<{ label: string; title: string; boss: boolean } | null>(null)
+let cueTimer = 0
+function dismissCue(): void {
+  window.clearTimeout(cueTimer)
+  cue.value = null
+  discovery.value = null
+}
 const offEvents = c.onEvents((events) => {
+  if (events.some(e => e.t === 'card' || e.t === 'enemyAction')) dismissCue()
+  const arrival = events.find(e => e.t === 'node')
+  if (arrival && !shop.value && (arrival.kind === 'event' || arrival.kind === 'chest')) {
+    dismissCue()
+    const node = route.value?.nodes.find(n => n.id === arrival.id)
+    const drops = events.filter(e => e.t === 'pickup')
+    const grouped = new Map<string, typeof drops[number]>()
+    for (const drop of drops) {
+      const key = drop.kind + ':' + (drop.id ?? '')
+      grouped.set(key, { ...drop, qty: (grouped.get(key)?.qty ?? 0) + drop.qty })
+    }
+    const items = [...grouped.values()].map(e => {
+      const kind = e.kind
+      if (kind === 'potion' || kind === 'scroll') {
+        return { icon: itemIcon(kind), text: (kind === 'potion' ? '治疗药水' : '回程券') + ' ×' + e.qty }
+      }
+      const item = { kind, id: e.id, qty: e.qty }
+      return { icon: lootIcon(item), text: lootName(item) + ' ×' + e.qty }
+    })
+    if (node?.kind === 'event' && run.value?.route.nodes.find(n => n.id === arrival.id)?.event === 'heal') {
+      const heal = events.find(e => e.t === 'heal')
+      items.push({ icon: uiIcon('heart'), text: (heal ? '生命 +' + heal.amount : '生命已满') + ' · 清除中毒与灼烧' })
+    }
+    discovery.value = { title: node?.title ?? '战利品', items }
+    cueTimer = window.setTimeout(dismissCue, 2750)
+    return
+  }
+  const start = events.find(e => e.t === 'battleStart')
+  const won = events.some(e => e.t === 'battleEnd' && e.won)
+  if (start || won) {
+    dismissCue()
+    const boss = !!start?.boss
+    const foes = battle.value?.enemies ?? []
+    cue.value = {
+      boss,
+      label: boss ? '首领现身' : won ? '战斗胜利' : '遭遇战',
+      title: boss ? foes.find(e => e.boss)?.name ?? foes[0]?.name ?? '' : '',
+    }
+    cueTimer = window.setTimeout(dismissCue, boss ? 1550 : 950)
+  } else if (!inBattle.value && !won) dismissCue()
   if (events.some((e) => e.t === 'hit' && e.player)) flinch()
 })
 
@@ -140,6 +200,7 @@ onMounted(() => {
   nextTick(() => scrollToCurrent())
 })
 onBeforeUnmount(() => {
+  dismissCue()
   window.removeEventListener('keydown', onKey)
   window.clearTimeout(hurtTimer)
   cancelAnimationFrame(hurtRaf)
@@ -173,20 +234,35 @@ function cycle(dir: number): void {
 function travel(id: number): void {
   const dest = route.value?.nodes.find(n => n.id === id && n.reachable)
   if (!dest || busy.value || traveling.value) return
+  logOpen.value = false
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return c.go(id)
-  const from = heroAt.value ?? { x: 50, y: mapHeight.value - 18 }
+  const from = heroAt.value ?? route.value!.origin
   const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
   path.setAttribute('d', edgePath({ x1: from.x, y1: from.y, x2: dest.x, y2: dest.y }))
   const length = path.getTotalLength()
+  const host = hostEl.value
+  const target = host?.querySelector('[data-node="' + id + '"]')
+  const initial = host?.scrollTop ?? 0
+  const end = host && target ? cameraTarget(host, target) : initial
   const start = performance.now()
+  let lastStep = -1
   c.pick(null)
   traveling.value = from
   const advance = (now: number) => {
     const t = Math.max(0, Math.min(1, (now - start) / 360))
+    if (host) host.scrollTop = initial + (end - initial) * t * t * (3 - 2 * t)
+    const step = t < .5 ? 0 : 1
+    if (step !== lastStep && t < .95) {
+      lastStep = step
+      c.audio.play(run.value?.dungeon === 'old_mine' ? 'stoneStep' : 'leafStep')
+    }
     const point = path.getPointAtLength(length * t)
-    traveling.value = { x: point.x, y: point.y - Math.abs(Math.sin(t * Math.PI * 3)) * 1.4 }
+    const ahead = path.getPointAtLength(Math.min(length, length * t + 1))
+    walking.value = steps[heading(ahead.x - point.x, ahead.y - point.y)][Math.min(3, Math.floor(t * 4))]
+    traveling.value = { x: point.x, y: point.y }
     if (t < 1) travelFrame = requestAnimationFrame(advance)
     else {
+      walking.value = ''
       traveling.value = null
       c.go(id)
     }
@@ -204,10 +280,14 @@ function primary(): void {
 }
 
 function onKey(e: KeyboardEvent): void {
-  if (pouch.value?.open || traveling.value || e.ctrlKey || e.metaKey || e.altKey || c.help.value) return
+  if (exitMenu.value?.open || pouch.value?.open || traveling.value || e.ctrlKey || e.metaKey || e.altKey || c.help.value) return
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
   if (k === 'Escape') {
     e.preventDefault()
+    if (logOpen.value) {
+      logOpen.value = false
+      return
+    }
     c.cancel()
     return
   }
@@ -246,10 +326,19 @@ function onKey(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <div class="screen" :inert="!!traveling" :class="{ battling: inBattle }">
-    <Backdrop v-if="run?.dungeon === 'old_mine'" kind="mine" />
-    <WorldScene v-else forest />
-    <div v-if="!inBattle" class="map-shade" />
+  <div class="screen" @pointerdown.capture="dismissCue" @keydown.capture="dismissCue" :inert="!!traveling" :class="{ battling: inBattle || dying, cavern:run?.dungeon === 'old_mine' }">
+    <WorldScene :mine="run?.dungeon === 'old_mine'" :forest="run?.dungeon !== 'old_mine'" :combat="inBattle || dying" :boss="run?.battle?.from === 'boss'" />
+    <div v-if="discovery" class="discovery" role="status">
+      <b>{{ discovery.title }}</b>
+      <div><span v-for="(item, i) in discovery.items" :key="i">
+        <img class="px" :src="item.icon" alt="">{{ item.text }}
+      </span></div>
+    </div>
+    <div v-if="cue" :key="cue.label" class="encounter" :class="{ major: cue.boss }" aria-hidden="true">
+      <span>{{ cue.label }}</span>
+      <strong v-if="cue.title">{{ cue.title }}</strong>
+    </div>
+    <div v-if="!inBattle && !dying" class="map-shade" />
     <!-- The scrolling route strip: one node per layer, the boss on top. -->
     <div ref="hostEl" class="host">
       <div class="strip">
@@ -265,7 +354,11 @@ function onKey(e: KeyboardEvent): void {
           </g>
 
           <!-- entry and boss markers -->
-          <text v-if="route" class="zone-label" x="50" :y="mapHeight - 30" text-anchor="middle">入口</text>
+          <g :transform="`translate(${route.origin.x} ${route.origin.y})`" class="origin">
+            <path d="M-16 0h32M-4 0l4-4 4 4-4 4Z" />
+            <path d="M-1.5 0 0-1.5 1.5 0 0 1.5Z" fill="currentColor" />
+            <text class="zone-label" y="9" text-anchor="middle">入口</text>
+          </g>
           <text v-if="bossLabel" class="zone-label boss" :x="bossLabel.x" :y="bossLabel.y - 10.5" text-anchor="middle">
             Boss · {{ bossLabel.name }}
           </text>
@@ -274,6 +367,7 @@ function onKey(e: KeyboardEvent): void {
             v-for="n in route.nodes"
             :key="n.id"
             class="node"
+            :data-node="n.id"
             :class="[nodeClass(n), { picked: picking === n.id }]"
             :transform="`translate(${n.x} ${n.y})`"
             role="button"
@@ -281,6 +375,7 @@ function onKey(e: KeyboardEvent): void {
             @click="tapNode(n)"
           >
             <circle class="hit" r="9.5" />
+            <path v-if="n.reachable || n.current || n.kind === 'boss'" class="bezel" d="M-9 0 0-9 9 0 0 9Z M-10.5 0l2-1.25L-7 0l-1.5 1.25Z M10.5 0l-2-1.25L7 0l1.5 1.25Z" />
             <rect class="ring" x="-5.6" y="-5.6" width="11.2" height="11.2" rx="1" transform="rotate(45)" />
             <circle v-if="n.current" class="halo" r="9" />
             <image class="icon" :class="{ unknown: n.unknown }" :href="n.icon" x="-5" y="-5" width="10" height="10" />
@@ -290,7 +385,7 @@ function onKey(e: KeyboardEvent): void {
 
           <!-- the hero stands on the current node -->
           <g v-if="heroAt" class="hero" :transform="`translate(${heroAt.x} ${heroAt.y - 9})`">
-            <image class="hero-sprite" :href="hero" x="-5.5" y="-7.5" width="11" height="11" />
+            <image class="hero-sprite" :data-walking="!!walking" :style="traveling ? { animation: 'none' } : undefined" :href="hero" x="-5.5" y="-7.5" width="11" height="11" />
           </g>
         </svg>
       </div>
@@ -336,12 +431,13 @@ function onKey(e: KeyboardEvent): void {
             <img class="px" :src="itemIcon('gold')" alt="">{{ lootGold }}<span class="bag-caption"> · 战利品</span>
           </button>
           <UtilBar />
-          <button class="btn sm" @click="c.toTitle()">标题</button>
+          <button class="btn sm exit-key" aria-label="退出副本或返回标题" :disabled="busy || dying" @click="exitMenu?.showModal()">退出</button>
         </div>
       </div>
 
       <div class="bottom">
-        <div v-if="lines.length && !inBattle" class="log">
+        <button v-if="lines.length && !inBattle" class="log-toggle" :aria-expanded="logOpen" aria-controls="route-log" @click="logOpen = !logOpen">记录</button>
+        <div v-if="lines.length && !inBattle" id="route-log" class="log" :class="{ expanded: logOpen }">
           <p v-for="n in lines" :key="n.id" :class="n.kind">{{ n.text }}</p>
         </div>
 
@@ -390,7 +486,19 @@ function onKey(e: KeyboardEvent): void {
         <button class="btn primary" autofocus @click="pouch?.close()">继续远征</button>
       </section>
     </dialog>
-    <BattleOverlay />
+    <dialog ref="exitMenu" class="panel loot-sheet exit-menu" aria-labelledby="exit-heading"
+      aria-describedby="exit-loss" @keydown.stop @click.self="exitMenu?.close()">
+      <section>
+        <h2 id="exit-heading">退出副本</h2>
+        <p id="exit-loss">放弃后将失去本次全部收益，无法恢复进度。</p>
+        <p v-if="forfeited" class="loss-list">{{ forfeited }}</p>
+        <p class="dim">不消耗回程券。保留原有装备与库存，已用补给不返还。</p>
+        <button class="btn primary" autofocus @click="exitMenu?.close()">继续远征</button>
+        <button class="btn" @click="exitMenu?.close(); c.toTitle()">保留进度，返回标题</button>
+        <button class="btn abandon" @click="exitMenu?.close(); c.abandonRun()">放弃远征，空手回村</button>
+      </section>
+    </dialog>
+    <BattleOverlay :dressed="dressed" />
 
     <!-- Node sheet: what waits there, and the button to step onto it. -->
     <div v-if="info && !inBattle && !busy && !dying" class="sheet-backdrop" @click="c.pick(null)">
@@ -446,6 +554,7 @@ function onKey(e: KeyboardEvent): void {
         </div>
 
         <footer class="sheet-foot">
+          <button class="btn" @click="exitMenu?.showModal()">退出副本</button>
           <button class="btn primary" @click="c.leaveEvent()">离开帐篷</button>
         </footer>
       </div>
@@ -490,9 +599,10 @@ function onKey(e: KeyboardEvent): void {
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 7%, #000 93%, transparent 100%);
 }
 .strip {
-  width: min(100%, 420px);
+  position:relative;
+  width: min(100%, 470px, 90dvh);
   margin: 0 auto;
-  padding: 0 0.2rem;
+  padding: 0 .2rem calc(94px + env(safe-area-inset-bottom));
 }
 .map {
   display: block;
@@ -518,16 +628,19 @@ function onKey(e: KeyboardEvent): void {
 /* ---------- map drawing ---------- */
 .edge path {
   fill: none;
-  stroke: #b5ccce8f;
+  stroke: #d7d6c39c;
+  stroke-dasharray: .65 1.45;
   stroke-width: .65;
   stroke-linecap: round;
 }
 .edge.walked path {
-  stroke: #574a78;
+  stroke: #92b1a9;
+  stroke-dasharray:none;
 }
 .edge.active path {
   stroke: var(--gold);
-  stroke-width: 2;
+  stroke-width: .78;
+  stroke-dasharray:none;
   filter: drop-shadow(0 0 1px rgba(224, 180, 92, 0.9));
 }
 .zone-label {
@@ -1086,7 +1199,7 @@ function onKey(e: KeyboardEvent): void {
     opacity: 0;
   }
 }
-.edge.chosen path { stroke: var(--gold-hi); stroke-width: .65; stroke-dasharray: 3 1; }
+
 @media (prefers-reduced-motion: reduce) {
   .hero .hero-sprite, .node.current .halo { animation: none; }
 }
@@ -1099,8 +1212,10 @@ function onKey(e: KeyboardEvent): void {
 .map-shade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(#090817cc, #0d0e2055 40%, #090817dd),
-    radial-gradient(ellipse 340px 100% at center, #070f1edb, #08132236);
+  pointer-events:none;
+  background:linear-gradient(#090817ab,transparent 35% 67%,#080716db),
+    radial-gradient(ellipse 350px 120% at center,#051416bd,transparent),
+    linear-gradient(#11172536,#13141b4d);
 }
 @media (max-width: 460px) {
   .top { gap: 2px; padding-inline: 4px; }
@@ -1128,5 +1243,114 @@ function onKey(e: KeyboardEvent): void {
 
 @media(max-width:640px) and (min-height:500px) {
   .screen.battling :deep(.forest) { bottom:42%; background-size:118dvh auto; }
+}
+
+.strip::before,.strip::after {
+  content:""; position:absolute; inset:0; pointer-events:none;
+}
+.strip::before {
+  background:linear-gradient(90deg,transparent,var(--ink-map) 12% 88%,transparent);
+}
+.strip::after {
+  background:url('../art/contours.svg') center top/100% auto repeat-y;
+  mask-image:linear-gradient(90deg,transparent,black 12% 88%,transparent);
+  opacity:.13;
+}
+.screen { --ink-map:#101e20b0; --accent:#ebd4a6; }
+.screen.cavern { --ink-map:#111424b8; --accent:#a9e1ef; }
+.map { position:relative; z-index:1; }
+.origin,.bezel { color:var(--accent); fill:#151719; stroke:currentColor; stroke-width:.32; pointer-events:none; }
+.origin text { stroke:none; fill:var(--accent); letter-spacing:.65px; }
+.bezel { fill:none; stroke-width:.31; }
+.node.danger .bezel { color:#f38b67; }
+.node.reach .ring,.node.current .ring { fill:#241f1d; stroke:var(--accent); }
+.edge.active path { stroke:var(--accent); }
+.edge.chosen path { stroke:#fffbe0; stroke-width:1.1; }
+@media(prefers-reduced-motion:no-preference) {
+  .edge.active path { stroke-dasharray:2.8 1; animation:trail 1.4s linear infinite; }
+  @keyframes trail { to { stroke-dashoffset:-7.6; } }
+  .map-shade { animation:menu-in .25s ease-out; }
+}
+
+.log-toggle { display:none; }
+@media(max-width:1150px),(max-height:480px) {
+  .bottom .log { display:none; }
+  .log-toggle { position:absolute; display:block; bottom:max(9px,env(safe-area-inset-bottom)); left:3vw; min-height:44px; padding:0 .75rem; border-block:1px solid var(--line-hi); color:var(--gold-hi); background:var(--glass); }
+  .bottom .log.expanded { display:block; position:absolute; left:3vw; bottom:100%; padding:.7rem; width:22rem; max-width:92vw; background:#151316ef; border-block:1px solid var(--line-hi); max-height:42dvh; overflow:auto; pointer-events:auto; }
+}
+@media(max-height:480px) {
+  .strip { width:min(100%,76dvh); }
+}
+.exit-menu[open] {
+  background: linear-gradient(125deg, #302620f5, #100e10ee);
+  border: 1px solid var(--line-hi);
+  box-shadow: 0 12px 48px #0009, inset 0 0 0 4px #130f1066;
+}
+.exit-menu section { padding: 1.4rem; }
+.exit-menu h2 { margin: 0; font: 1.45rem var(--display); color: var(--gold-hi); }
+.exit-menu h2::after { content: ''; display: block; margin-top: .5rem; height: 1px; background: linear-gradient(90deg,var(--line-hi),transparent); }
+.exit-menu p { margin: 0; line-height: 1.65; }
+.exit-menu .loss-list { color: #f5cf9f; padding: .5rem .7rem; background: #09060666; border-inline-start: 2px solid #bb8959; max-height: 21dvh; overflow: auto; }
+.exit-menu .dim { margin-bottom: .45rem; }
+.exit-menu .abandon { color: #ffb8a3; border-color: #b87560; background: #471d1866; }
+.exit-menu .abandon:is(:hover,:focus-visible) { background: #77392f; color: white; }
+@media (prefers-reduced-motion: no-preference) {
+  .exit-menu[open] { animation: exit-in .18s ease-out; }
+  @keyframes exit-in { from { opacity: 0; translate: 0 6px; } }
+}
+
+.encounter {
+  position:absolute; z-index:14; top:38%; left:50%; transform:translate(-50%,-50%);
+  width:min(92vw,42rem); text-align:center; pointer-events:none; padding:.8rem 0;
+  color:#fff4d8; font:1.55rem/1.4 var(--display); letter-spacing:.28em;
+  text-shadow:0 2px 5px #080404; background:linear-gradient(90deg,transparent,#181213eb 32% 68%,transparent);
+  --duration:.95s;
+}
+.encounter::before,.encounter::after {
+  content:''; position:absolute; inset:0 8% auto; height:1px;
+  background:linear-gradient(90deg,transparent,#cbad78,#fff5cc,#cbad78,transparent);
+}
+.encounter::after { top:auto; bottom:0; }
+.encounter.major { --duration:1.55s; background:linear-gradient(90deg,transparent,#361314ef 30% 70%,transparent); }
+.encounter.major span { display:block; color:#efc38f; font-size:1rem; }
+.encounter strong { font:clamp(1.6rem,4vw,2.6rem)/1.45 var(--display); }
+@media(max-width:640px) {
+  .encounter { top:17%; padding:.35rem 0; }
+  .encounter strong { font-size:1.45rem; }
+}
+@media(max-width:640px) and (max-height:680px) {
+  .encounter { top:18%; font-size:1.1rem; }
+  .encounter.major span { display:inline; margin-right:.65rem; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .encounter { animation: proclamation var(--duration) both; }
+  .encounter::before,.encounter::after { animation: extend-rule .32s ease-out both; }
+  @keyframes proclamation {
+    0% { opacity:0; translate:0 6px; }
+    19%,69% { opacity:1; translate:0; }
+    100% { opacity:0; translate:0 -5px; }
+  }
+  @keyframes extend-rule { from { scale:.15 1; } }
+}
+
+.discovery {
+  position:absolute; z-index:12; top:23%; left:50%; translate:-50% 0;
+  width:min(94%,35rem); padding:.6rem 1.25rem .8rem; text-align:center; pointer-events:none;
+  background:linear-gradient(90deg,transparent,#141416ed 12% 88%,transparent);
+  border-block:1px solid transparent; border-image:linear-gradient(90deg,transparent,#eed4a2,transparent) 1;
+  text-shadow:0 1px 3px #090704;
+}
+.discovery b { color:var(--gold-hi); font:1.26rem var(--display); letter-spacing:.16em; }
+.discovery div,.discovery span { display:flex; align-items:center; justify-content:center; }
+.discovery div { flex-wrap:wrap; gap:.3rem 1rem; margin-top:.35rem; }
+.discovery span { gap:.36rem; }
+.discovery img { width:1.55rem; height:1.55rem; }
+@media(prefers-reduced-motion:no-preference) {
+  .discovery { animation:find-loot 2.75s both; }
+  @keyframes find-loot {
+    from { opacity:0; transform:translateY(6px); }
+    9%,86% { opacity:1; transform:none; }
+    to { opacity:0; transform:translateY(-4px); }
+  }
 }
 </style>
