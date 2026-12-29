@@ -54,6 +54,7 @@ const lootKey = (r: RunResult, list: 'gained' | 'lost', i: number): string => `$
 <template>
   <div v-if="result && head" class="result" :class="head.tone">
     <div class="panel box scroll">
+      <div class="epilogue" aria-hidden="true"><img src="../art/apprentice.png" alt=""></div>
       <header class="head">
 
         <div class="titles">
@@ -157,7 +158,7 @@ h1 img { width:1.8rem; height:1.8rem; }
 .section-title { border-bottom:1px solid var(--line-hi); padding-bottom:.45rem; margin-bottom:.6rem; font:1.15rem/1.5 var(--display); }
 .section-title::before { content:'◇'; color:var(--gold); }
 .expedition,.summary dl div { display:flex; align-items:center; gap:1rem; }
-.result-portrait { display:grid; place-items:center; width:5.4rem; height:5.4rem; flex:none; }
+.result-portrait { background:url('../art/seal.svg') center/contain no-repeat; display:grid; place-items:center; width:5.4rem; height:5.4rem; flex:none; }
 .result-portrait > .px { width:5.2rem; height:5.2rem; }
 .result-portrait > .fallen { transform:rotate(90deg); filter:grayscale(.8); }
 .summary dl div { justify-content:space-between; margin-top:.65rem; padding:.45rem 1.4rem; background:#d6d1c531; clip-path:polygon(3% 0,97% 0,100% 50%,97% 100%,3% 100%,0 50%); }
@@ -217,5 +218,39 @@ footer { flex-wrap: wrap; }
 @media(prefers-reduced-motion:no-preference) { .box { animation:menu-in 180ms ease-out; } }
 @media (max-width: 520px) {
   footer .btn { flex: 1 1 100%; min-height: 40px; }
+}
+
+.epilogue { display:none; }
+@media(min-width:980px) and (min-height:600px) {
+  .result .box {
+    position:relative; isolation:isolate; width:min(92vw,92rem); min-height:59vh;
+    padding:4vh 3vw 3vh min(29vw,29rem); align-content:center; gap:2.5vh;
+    background:linear-gradient(100deg,#29191558,#191518db 34%,#161214c9);
+    border-inline:0; border-block:1px solid var(--line-hi);
+  }
+  .epilogue { display:block; position:absolute; inset:0 auto 0 0; width:32%; overflow:hidden; z-index:-1; }
+  .epilogue::before { content:''; position:absolute; inset:2% 0 20%; background:url('../art/seal.svg') center/contain no-repeat; opacity:.36; }
+  .epilogue img { position:absolute; width:100%; height:98%; bottom:0; object-fit:cover; object-position:center top; mask-image:linear-gradient(black 70%,transparent); }
+  .red .epilogue { filter:grayscale(1) brightness(.65); }
+  .result .head { justify-content:start; }
+  .result h1,.result .badges { justify-content:start; }
+  .titles::after { margin-left:0; }
+  .result .cols { gap:1.6rem; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); }
+  .result .section-title { background:linear-gradient(90deg,#dfd6bf33,transparent); padding:.35rem .5rem; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .result .cols { animation:menu-in .22s .07s ease-out both; }
+  .result footer { animation:menu-in .2s .13s ease-out both; }
+}
+
+@media(max-width:680px) and (min-height:700px) {
+  .result .box { position:relative; isolation:isolate; }
+  .epilogue { display:block; position:absolute; top:0; left:0; width:26%; height:7rem; z-index:-1; overflow:hidden; mask-image:linear-gradient(black 65%,transparent); }
+  .epilogue img { width:100%; }
+  .red .epilogue { filter:grayscale(1); }
+  .result .head { padding-left:25%; min-height:6rem; }
+  .titles { min-width:0; }
+  .titles::after { width:100%; }
+  .result h1 { font-size:1.6rem; }
 }
 </style>

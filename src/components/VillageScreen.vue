@@ -152,40 +152,46 @@ function openSlot(slot: SlotType): void {
       <dialog ref="profile" class="hero panel" aria-label="角色总览" @keydown.stop @click.self="profile?.close()">
         <button class="close btn sm" @click="profile?.close()">关闭</button>
         <div class="portrait">
-          <img class="px face" :src="hero" alt="">
-        </div>
-        <div class="who">
-          <b>见习铁匠</b>
-          <span class="rank"><img class="px s16" :src="uiIcon('anvil')" alt="">锻造 Lv.{{ smith.level }}</span>
-        </div>
-        <div class="bar sm"><i :style="{ width: xpPct }" /></div>
-        <div class="slots">
-          <button v-for="s in slots" :key="s.slot" class="slot" @click="openSlot(s.slot)">
-            <span v-if="s.item" class="tile plain" :class="'r' + s.item.rarity">
-              <img class="px" :src="blueprintIcon(s.item.bp)" alt="">
-            </span>
-            <span v-else class="tile plain hollow"><img class="px" :src="slotIcon(s.slot)" alt=""></span>
-            <small>{{ SLOT_NAMES[s.slot] }}</small>
-          </button>
-        </div>
-        <dl class="stats">
-          <div v-for="r in rows" :key="r.label">
-            <img class="px s16" :src="r.icon" alt=""><dt>{{ r.label }}</dt><dd>{{ r.value }}</dd>
+          <img class="illustration" loading="lazy" src="../art/apprentice.png" alt="">
+          <div class="identity">
+            <img class="px face" :src="hero" alt="">
+            <div class="who">
+              <b>见习铁匠</b>
+              <span class="rank"><img class="px s16" :src="uiIcon('anvil')" alt="">锻造 Lv.{{ smith.level }}</span>
+            </div>
+            <div class="bar sm"><i :style="{ width: xpPct }" /></div>
           </div>
-        </dl>
-        <div class="kit">
-          <span class="chip">
-            <img class="px" :src="itemIcon('potion')" alt="">药水
-            <b :class="c.v.potions ? 'gold' : 'bad'">{{ c.v.potions }}</b>/{{ CONSUMABLES.potion.max }}
-          </span>
-          <span class="chip">
-            <img class="px" :src="itemIcon('scroll')" alt="">回程券
-            <b :class="c.v.scrolls ? 'gold' : 'dim'">{{ c.v.scrolls }}</b>/{{ CONSUMABLES.scroll.max }}
-          </span>
         </div>
-        <div v-if="traits.length" class="traits">
-          <span v-for="(t, i) in traits" :key="i" class="trait"><img class="px s16" :src="t.icon" alt="">{{ t.name }}</span>
-        </div>
+        <section class="record">
+          <h2>角色总览</h2>
+          <div class="slots">
+            <button v-for="s in slots" :key="s.slot" class="slot" @click="openSlot(s.slot)">
+              <span v-if="s.item" class="tile plain" :class="'r' + s.item.rarity">
+                <img class="px" :src="blueprintIcon(s.item.bp)" alt="">
+              </span>
+              <span v-else class="tile plain hollow"><img class="px" :src="slotIcon(s.slot)" alt=""></span>
+              <small>{{ SLOT_NAMES[s.slot] }}</small>
+            </button>
+          </div>
+          <dl class="stats">
+            <div v-for="r in rows" :key="r.label">
+              <img class="px s16" :src="r.icon" alt=""><dt>{{ r.label }}</dt><dd>{{ r.value }}</dd>
+            </div>
+          </dl>
+          <div class="kit">
+            <span class="chip">
+              <img class="px" :src="itemIcon('potion')" alt="">药水
+              <b :class="c.v.potions ? 'gold' : 'bad'">{{ c.v.potions }}</b>/{{ CONSUMABLES.potion.max }}
+            </span>
+            <span class="chip">
+              <img class="px" :src="itemIcon('scroll')" alt="">回程券
+              <b :class="c.v.scrolls ? 'gold' : 'dim'">{{ c.v.scrolls }}</b>/{{ CONSUMABLES.scroll.max }}
+            </span>
+          </div>
+          <div v-if="traits.length" class="traits">
+            <span v-for="(t, i) in traits" :key="i" class="trait"><img class="px s16" :src="t.icon" alt="">{{ t.name }}</span>
+          </div>
+        </section>
       </dialog>
 
     <section class="main" :class="{ square:home }">
@@ -199,6 +205,7 @@ function openSlot(slot: SlotType): void {
           {{ t.name }}
           <small v-if="t.id === 'smith' && readyCount">{{ readyCount }}</small>
         </button>
+        <img v-if="tab === 'gear' && !home" class="outfitter" src="../art/apprentice.png" alt="">
       </nav>
       <div v-if="home" class="encounter">
         <aside class="speech">
@@ -231,12 +238,35 @@ function openSlot(slot: SlotType): void {
 .purse { min-width:8rem; justify-content:space-between; border-bottom:1px solid var(--line-hi); padding:0 .3rem .3rem; font-size:1.2rem; }
 .profile,.to-title,.brand { min-height:38px; }
 .profile:hover,.brand:hover,.to-title:hover { color:var(--gold); }
-.hero { margin:auto; width:min(29rem,94vw); max-height:91dvh; color:var(--text); padding:1.4rem; background:#111c2cf5; border:1px solid #d5c59a99; overflow:auto; }
-.hero::backdrop { background:#06081699; backdrop-filter:blur(4px); }
-.hero .close { float:right; }
-.portrait { text-align:center; height:6rem; }
-.face { height:100%; }
+.hero {
+  margin:auto; width:min(59rem,94vw); max-height:92dvh; padding:0;
+  background:linear-gradient(100deg,#3024216b,#171314d9 48%,#100e10df);
+  color:var(--text); border:0; border-block:1px solid var(--line-hi); overflow:auto;
+}
+.hero[open] { display:grid; grid-template-columns:40% minmax(0,1fr); }
+.hero::backdrop { background:#0b08095c; backdrop-filter:blur(5px); }
+.hero .close { position:absolute; right:1rem; top:1rem; z-index:2; }
+.portrait { position:relative; min-height:min(34rem,78dvh); isolation:isolate; overflow:hidden; }
+.portrait::before { content:''; position:absolute; inset:0 0 20%; background:url('../art/seal.svg') center/contain no-repeat; opacity:.38; }
+.illustration { position:absolute; inset:3% 0 0; width:100%; height:100%; object-fit:cover; object-position:center top; }
+.identity { position:absolute; inset:auto 0 0; padding:4rem 1rem 1.5rem; background:linear-gradient(transparent,#110e10e8 56%); }
+.face { width:3rem; float:left; margin-right:.6rem; }
 .who { justify-content:space-between; margin-block:.6rem; }
+.who b { font:1.35rem var(--display); }
+.record { padding:1.25rem 1.6rem; align-self:center; min-width:0; }
+.record h2 { font:1.35rem var(--display); letter-spacing:.12em; border-bottom:1px solid var(--line-hi); padding-bottom:.55rem; }
+.record .stats div { padding:.35rem 0; border-bottom:1px solid var(--line); }
+.record .kit { background:none; border:0; box-shadow:none; }
+@media(max-width:760px) {
+  .hero[open] { grid-template-columns:minmax(0,1fr); }
+  .portrait { min-height:clamp(9rem,29dvh,18rem); }
+  .portrait::before { inset:0 40% 0 0; }
+  .illustration { width:48%; height:auto; left:0; }
+  .identity { left:43%; padding:1rem .75rem; }
+  .who { flex-direction:column; align-items:start; }
+  .face { display:none; }
+  .record { padding:.8rem; }
+}
 .slots { display:grid; grid-template-columns:repeat(5,1fr); gap:.5rem; margin-block:1rem; }
 .slot { flex-direction:column; min-width:0; }
 .slot .tile { width:100%; max-width:3rem; height:auto; aspect-ratio:1; }
@@ -307,5 +337,10 @@ function openSlot(slot: SlotType): void {
 }
 @media(prefers-reduced-motion:no-preference) {
   .speech,.guide span:first-child,.hero[open] { animation:menu-in .16s ease-out; }
+}
+
+.outfitter { display:none; }
+@media(min-width:941px) and (min-height:640px) {
+  .outfitter { display:block; position:absolute; bottom:0; left:-13%; width:130%; height:41%; object-fit:contain; object-position:bottom; mask-image:linear-gradient(black 77%,transparent); pointer-events:none; }
 }
 </style>

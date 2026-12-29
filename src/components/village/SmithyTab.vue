@@ -172,6 +172,10 @@ function scrap(item: Item): void {
           <i v-if="!trading && canAfford(c.v.bag, bp.cost)" class="ready" title="材料足够，可以打造" />
         </button>
         <p v-if="!visible.length" class="muted">{{ trading ? '没有待兑换的图纸' : '尚未学会图纸' }}</p>
+        <div v-if="selected && visible.length <= 2" class="drawing" aria-hidden="true">
+          <img :key="selected.id" class="px" :src="blueprintIcon(selected.id)" alt="">
+          <span>{{ selected.name }} · {{ slotName[selected.slot] }}</span>
+        </div>
       </aside>
 
       <section v-if="selected" :key="selected.id" class="detail panel">
@@ -368,5 +372,32 @@ h2 .tag { font:.86rem var(--font); color:#e7cf99; vertical-align:middle; }
   .needs .chip { background:none; font-size:1.04rem; }
   .actions { padding:.8rem; }
   .rule { margin:0; padding-block:.65rem; }
+}
+
+.drawing { display:none; }
+@media(min-width:941px) and (min-height:620px) {
+  .drawing {
+    display:grid; justify-items:center; align-content:center; gap:1rem; position:relative;
+    height:min(33vh,21vw); color:#e5d7ba; letter-spacing:.15em;
+    background:radial-gradient(ellipse,#60462e66,transparent 72%),linear-gradient(#211915bb,#17131233);
+    border-bottom:1px solid var(--line-hi);
+  }
+  .drawing::before { content:''; position:absolute; inset:6% 0 18%; background:url('../../art/seal.svg') center/contain no-repeat; opacity:.38; }
+  .drawing img { position:relative; width:min(15vh,9vw); filter:drop-shadow(0 4px 5px #130b08); }
+  .drawing span { position:absolute; bottom:5%; }
+  .smith .list:has(.drawing) { background:none; }
+  .list nav { background:var(--glass); }
+  .detail .head { background:linear-gradient(95deg,#92653b40,transparent); }
+  .smith .detail .section-title { background:linear-gradient(95deg,#ede4cdde,#cbbfaacc); }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .drawing img,.smith .detail { animation:menu-in .18s ease-out; }
+}
+
+@media(max-width:660px) {
+  .detail .head { background:linear-gradient(90deg,#b18b5726,transparent); }
+  .head .big { background:url('../../art/seal.svg') center/contain no-repeat; border:0; }
+  .head .big img { width:65%; height:65%; }
+  .detail .section-title { border-bottom:1px solid var(--line-hi); color:var(--gold-hi); }
 }
 </style>

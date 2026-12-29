@@ -210,7 +210,7 @@ function moveCard(index: number, step: number) {
           </div>
         </div>
         <div class="me">
-          <div class="identity"><span>见习铁匠</span><small>Lv. {{ player?.level }}</small></div>
+          <div class="identity"><i class="bust" aria-hidden="true"></i><span>见习铁匠</span><small>Lv. {{ player?.level }}</small></div>
           <div class="hp">
             <img class="px s16" :src="uiIcon('heart')" alt="">
             <div class="bar hp"><i :style="{ width: hpPct }" /></div>
@@ -228,7 +228,9 @@ function moveCard(index: number, step: number) {
       </div>
 
       <section class="orders" aria-label="战斗指令">
-        <div class="command-title">行动 <span>手牌 {{ battle.hand.length }}</span></div>
+        <div class="command-title"><svg width="30" height="32" viewBox="0 0 30 32" aria-hidden="true" stroke="currentColor" fill="none">
+          <path d="M15 1 28 8V24L15 31 2 24V8Z M9 20 19 8 22 7 22 11 12 22 M7 17 15 25 M7 25 11 21"/>
+        </svg>行动 <span>手牌 {{ battle.hand.length }}</span></div>
         <div class="hand" @pointerleave="hoveredCard = null">
           <button
             v-for="(h, i) in battle.hand"
@@ -1058,7 +1060,10 @@ function moveCard(index: number, step: number) {
   .battle .hand .card.picked { background:var(--selection); border-color:transparent; }
   .battle .hand .card .art { grid-area:1/1; margin:0; width:22px; height:22px; }
   .battle .hand .name { grid-area:1/2; margin:0; }
-  .battle .hand .cost { grid-area:1/3; position:static; width:19px; height:19px; font-size:12px; }
+  .battle .hand .cost { grid-area:1/3; position:static; width:17px; height:17px; font-size:12px; rotate:45deg; border-radius:0; background:#efda9a; text-shadow:none; }
+  .battle .hand .card .cost.free { background:#c9dada; }
+  .battle .hand .card .cost-value { rotate:-45deg; }
+  .battle .hand .card:not(.picked) { background:linear-gradient(100deg,#211b19eb,#181313c4); border-color:var(--line-hi); }
   .battle .hand .desc { grid-area:2/1/3/4; margin:0; }
   .battle .aim-hint { position:absolute; top:19%; font-size:.85rem; padding:.25rem .4rem; pointer-events:none; }
   .battle .round-chip { top:45px; }
@@ -1095,5 +1100,18 @@ function moveCard(index: number, step: number) {
 }
 @media(prefers-reduced-motion:no-preference) {
   .command-help p { animation:menu-in .14s ease-out; }
+}
+
+@media(min-width:900px) and (min-height:570px) {
+  .battle .me { --face:min(6.3vw,10vh); padding-left:calc(var(--face) + 1.2rem); background:linear-gradient(90deg,#463128de,#140f11cd 65%,#110f11a6); border-block:1px solid var(--line-hi); }
+  .identity .bust { position:absolute; left:0; bottom:0; width:var(--face); height:100%; background:url("../art/apprentice.png") center top/165% auto no-repeat; mask-image:linear-gradient(90deg,black 78%,transparent); }
+  .battle .command-title svg { color:var(--gold-hi); flex:none; }
+  .battle .command-title::after { content:''; flex:1; height:1px; background:linear-gradient(90deg,var(--line-hi),transparent); }
+  .battle .command-help { background:linear-gradient(90deg,#120e10df,#120e10a6); }
+  .battle .hand .card:not(.inspected) { background:linear-gradient(90deg,#100d10df,#110c10a6); }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .battle .hand .card.inspected::before { animation:point-in .13s ease-out; }
+  @keyframes point-in { from { opacity:.15; translate:-.45rem; } }
 }
 </style>

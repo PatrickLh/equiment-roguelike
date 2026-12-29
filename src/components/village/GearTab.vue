@@ -155,7 +155,12 @@ function unequip(): void {
 
     </aside>
     <section class="detail scroll">
-      <ItemCard v-if="item" :item="item">
+      <header v-if="current" class="equipped">
+        <img class="px s24" :src="slotIcon(current.slot)" alt="">
+        {{ SLOT_NAMES[current.slot] }}
+        <small>{{ item ? '身上的装备' : '空' }}</small>
+      </header>
+      <ItemCard v-if="item" :key="item.uid" :item="item">
         <template #socket="{ content, index }">
           <span v-if="content" class="hole filled">
             <img class="px s16" :src="socketIcon(content)" alt="">
@@ -512,5 +517,21 @@ section {
   .worn .row .tile { width:2rem; height:2rem; }
   .worn .text b { font-size:.9rem; }
   .worn .row { padding-inline:0; }
+}
+
+.equipped { display:flex; align-items:center; gap:.6rem; padding:.35rem .65rem; border-bottom:1px solid var(--line-hi); font:1.18rem var(--display); }
+.equipped small { margin-left:auto; color:var(--gold); }
+.gear .worn .row:is(:hover,.active) :is(b,.dim) { color:var(--ink); text-shadow:none; }
+@media(min-width:701px) {
+  .gear { gap:1.2rem; }
+  .gear .detail,.gear .abilities { align-self:start; max-height:100%; border-block:1px solid var(--line-hi); }
+  .gear .abilities { padding:0; }
+  .abilities .key { min-height:2.65rem; padding-inline:2.25rem .75rem; }
+  .abilities .traits { padding-bottom:.7rem; }
+  .gear .worn { gap:.38rem; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .gear .worn .row { transition:transform .16s ease-out; }
+  .gear .detail > :nth-child(2) { animation:menu-in .16s ease-out; }
 }
 </style>

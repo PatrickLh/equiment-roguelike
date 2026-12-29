@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-120 -120 240 240" fill="none" stroke="#efdcb3">
+  <defs>
+    <g id="point"><path d="M-18-92 0-118 18-92 0-72Z M0-111V-68 M-8-94 0-104 8-94 0-84Z"/><path d="M-32-85Q-12-78 0-55Q12-78 32-85"/></g>
+    <g id="pair"><use href="#point"/><use href="#point" transform="rotate(45)"/></g>
+    <g id="half"><use href="#pair"/><use href="#pair" transform="rotate(90)"/></g>
+  </defs>
+  <circle r="105"/><circle r="100" stroke-width="4" stroke-dasharray="1 4.236"/>
+  <circle r="95"/><circle r="76"/><circle r="62"/><circle r="59"/>
+  <use href="#half"/><use href="#half" transform="rotate(180)"/>
+  <path stroke-width="2" d="M-44-7H40V3H29Q12 12 31 24V29H-26V24Q-8 13-24 6Q-36 5-44-7Z M-20-22-10-39 11-27 2-11Z M7-20 35-4" />
+</svg>

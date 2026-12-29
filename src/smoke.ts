@@ -173,6 +173,11 @@ async function run(): Promise<void> {
       await key('ArrowLeft')
       if (!document.activeElement?.matches('.smith.chosen')) throw new Error('Cursor did not return')
     }
+    if (params.has('preview') && params.has('profile')) {
+      await press('.profile')
+      await document.querySelector<HTMLImageElement>('.hero .illustration')?.decode()
+      return preview()
+    }
     const facility = ['depart', 'gear', 'store', 'shop'].find(name => params.has(name))
     if (params.has('preview') && facility) {
       await press('.places .' + facility)

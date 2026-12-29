@@ -28,10 +28,14 @@ const { muted } = c
     </button>
     <button class="btn icon ghost mix-open" aria-label="声音设置" title="声音设置" @click="c.openSystem('sound')">
       <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
-        <path d="M1 3h16v1H1zM1 9h16v1H1zM1 15h16v1H1zM4 1h3v5H4zM11 7h3v5h-3zM6 13h3v5H6z" />
+        <path d="M1 3h16v1H1zM1 9h16v1H1zM1 15h16v1H1zM3 3.5l2.5-2.5 2.5 2.5L5.5 6zM10 9.5l2.5-2.5 2.5 2.5L12.5 12zM5 15.5l2.5-2.5 2.5 2.5L7.5 18z" />
       </svg>
     </button>
-    <button class="btn icon ghost" aria-label="操作说明" title="操作说明" @click="c.openSystem('keys')">?</button>
+    <button class="btn icon ghost" aria-label="操作说明" title="操作说明" @click="c.openSystem('keys')">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <path d="M2 5Q7 3 12 7Q17 3 22 5V19Q17 17 12 21Q7 17 2 19Z M12 7V21M5 9L9 10M5 12L9 13M15 10L19 9M15 13L19 12"/>
+      </svg>
+    </button>
   </div>
 </template>
 

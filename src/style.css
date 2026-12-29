@@ -6,6 +6,7 @@
 }
 @font-face {
   font-family: "Ember Sans";
+  unicode-range: U+0020-007E;
   src: url("/fonts/ember-sans.woff2") format("woff2");
   font-weight: 400;
   font-display: swap;
@@ -45,7 +46,7 @@
   --path: linear-gradient(90deg,#faf5df 0%,#ece6d4eb 55%,#ede5d000);
   --needle: url("./art/needle.svg") center / 100% 100% no-repeat;
   --pointer: url("./art/pointer.svg") center / contain no-repeat;
-  --font: "Ember Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font: "Ember Sans", "Ember Kai", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 html {
@@ -469,7 +470,7 @@ button:focus-visible { outline: 2px solid #d5efff; outline-offset: -2px; }
 .village:not(.plaza) .panel, .result .box, .salvage .box {
   backdrop-filter: blur(3px);
 }
-.village :is(.hero,.worn,.gear .detail,.store .detail,.shop > section,.store > aside,.kit,.dungeon) {
+.village :is(.worn,.gear .detail,.store .detail,.shop > section,.store > aside,.kit,.dungeon) {
   background: var(--glass);
   border-block: 1px solid #e3d2a975;
   box-shadow: 0 8px 24px #080c193b;

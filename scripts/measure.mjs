@@ -176,6 +176,7 @@ async function main() {
         const params = new URL(previewUrl).searchParams
         const scene = params.has('mix') ? 'audio'
           : params.has('result') ? (params.has('bosscheck') ? 'defeat' : 'result')
+          : params.has('profile') ? 'profile'
           : params.has('square') ? 'village'
           : params.has('forecast') ? 'battle'
           : params.has('bosscheck') ? 'boss'

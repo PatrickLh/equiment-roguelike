@@ -79,9 +79,27 @@
 
 ## 双字体接入
 
-标题、角色名、对白与物品描述使用霞鹜文楷 Regular。功能菜单、面板数值与战斗指令使用思源黑体 SC Regular。保留平台字体作为新增字符的后备。字体本地托管，无需运行时访问外部服务。
+所有中文界面文字统一使用霞鹜文楷 Regular。普通正文中的 ASCII 英文、数字和符号使用思源黑体 SC Regular，标题和对白优先使用文楷。保留平台字体作为新增字符的后备。字体本地托管，无需运行时访问外部服务。
 
 - 楷体原件为[霞鹜文楷官方仓库](https://github.com/lxgw/LxgwWenKai)的 LXGWWenKai-Regular.ttf，版本 1.531。
 - 黑体原件为 npm 的 `@fontpkg/source-han-sans-sc@2.5.3` 中的 SourceHanSansSC-Regular.otf。
 - 两款字库均按 SIL OFL 1.1 分发。裁剪后的字体重命名为 Ember Kai 和 Ember Sans。许可证随 public/fonts 一起发布。
 - 新增文案后，将两份原始字体 放入同一目录，安装 Python 的 fonttools 与 brotli，运行 `python3 scripts/subset-fonts.py <原始字体目录>`。脚本扫描 src 内 Vue、TS、JSON 和 CSS 文本，重新生成 WOFF2。
+
+## 核心界面联调
+
+本轮保留现有玩法、像素角色和装备技能图标。四个界面共用铁匠立绘、锻造纹章、文楷与纸色选中态。
+
+- 铁匠铺在宽屏、图纸列表不超过两项时展示纹章预览，长列表优先给图纸留空间。手机把纹章放在物品图标下。
+- 装备以顶部旗签切换部位，详情和技能栏分别随内容收缩。桌面侧栏显示铁匠立绘，实际穿戴以装备栏和角色总览像素预览为准。
+- 战斗把人物头像与生命、能量放在同一区域。桌面保留指令与说明，手机用菱形数字表示消耗。
+- 结算在宽屏左侧展示立绘，阵亡时降为灰阶。竖屏使用紧凑头像，短屏优先显示战利品和返回操作。
+- 新增过渡遵循系统减少动态效果设置。使用 `node scripts/measure.mjs 1280 720 audit` 检查字体、文字碰撞与横向溢出，需先在 5199 端口启动本地预览。
+
+| 页面 | 桌面 | 手机 |
+| --- | --- | --- |
+| 铁匠铺 | [预览](ui/game/smithy-preview.png) | [预览](ui/game/smithy-mobile-preview.png) |
+| 装备 | [预览](ui/game/gear-preview.png) | [预览](ui/game/gear-mobile-preview.png) |
+| 战斗 | [预览](ui/game/battle-preview.png) | [预览](ui/game/battle-mobile-preview.png) |
+| 撤离 | [预览](ui/game/result-preview.png) | [预览](ui/game/result-mobile-preview.png) |
+| 阵亡 | [预览](ui/game/defeat-preview.png) | [预览](ui/game/defeat-mobile-preview.png) |
