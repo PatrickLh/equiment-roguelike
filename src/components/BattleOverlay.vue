@@ -218,7 +218,7 @@ function moveCard(index: number, step: number) {
         <span v-else>牌库 {{ battle.draw }} · 弃牌 {{ battle.discard }}</span>
       </div>
 
-      <div class="foes" :class="{ crowded: battle.enemies.length > 2 }">
+      <div class="foes" :class="{ crowded: battle.enemies.length > 2, retinue: battle.enemies.some(e => e.boss) }">
         <div
           v-for="e in battle.enemies"
           :key="e.uid"
@@ -1253,4 +1253,55 @@ function moveCard(index: number, step: number) {
   .hpbar i { transition:width .13s .08s ease-out; }
 }
 @media(prefers-reduced-motion:reduce) { .hpbar i { transition:none; } }
+/* Keep actor bounds in the same space for projectiles, recoil and targeting. */
+@media(max-width:640px) and (min-height:500px) {
+  .battle .table,.battle .side { position:static; transform:none; }
+  .battle .portrait { position:absolute; left:4%; bottom:60%; width:min(24vw,12dvh); pointer-events:none; }
+  .battle .portrait .px.big { width:100%; height:auto; }
+  .battle .stage { align-items:flex-end; }
+  .battle .foes { width:69%; padding:0 2vw 0 0; gap:2vw; box-sizing:border-box; }
+  .battle .foes .foe { min-width:0; width:32vw; gap:2px; }
+  .battle .foes:not(.crowded) { margin-bottom:4dvh; }
+  .battle .foes:not(.crowded) .foe:first-child:not(:only-child) { translate:0 -3dvh; }
+  .battle .foes:not(.crowded) .foe .big { width:min(25vw,11dvh); height:auto; }
+  .battle .foes:not(.crowded) .foe.boss .big { width:min(31vw,15dvh); }
+  .battle .crowded { grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 2vw; }
+  .battle .crowded .foe .big { width:clamp(26px,calc(18dvh - 74px),68px); height:auto; }
+  .battle .crowded .foe.boss .big { width:clamp(31px,calc(19dvh - 74px),82px); }
+  .battle .crowded .foe:nth-child(3):last-child { grid-column:1/3; justify-self:center; }
+  .battle .foes .foe-stats { flex-wrap:wrap; justify-content:center; gap:2px; padding:0; }
+  .battle .foe .intent { padding:.06rem .22rem; gap:2px; }
+  .battle .foe .forecast { position:absolute; z-index:2; top:25%; right:0; }
+  .battle .me { flex:1; }
+}
+@media(max-width:640px) and (max-height:680px) {
+  .battle .crowded .foe { gap:0; }
+  .battle .crowded .intent img { display:none; }
+  .battle .crowded .intent,.battle .crowded .foe-stats { font-size:11px; }
+}
+@media(max-width:640px) and (min-height:500px) {
+  .battle .foes.retinue {
+    display:flex; flex-wrap:wrap; justify-content:center; align-items:end;
+    gap:clamp(3px,1dvh,10px) 1.5vw; margin-bottom:0;
+  }
+  .battle .foes.retinue .foe.boss {
+    order:-1; flex:0 0 100%; translate:none; gap:1px;
+  }
+  .battle .foes.retinue .foe.boss .big { width:clamp(56px,calc(26dvh - 78px),min(40vw,178px)); height:auto; }
+  .battle .foes.retinue .boss:only-child { margin-bottom:4dvh; }
+  .battle .foes.retinue .foe.boss:only-child .big { width:min(45vw,23dvh); }
+  .retinue .boss .hpbar { width:68%; }
+  .retinue .boss .foe-name { font:1.16rem var(--display); letter-spacing:.1em; color:#ffdab3; }
+  .battle .foes.retinue .foe:not(.boss) { width:21vw; gap:1px; }
+  .battle .foes.retinue .foe:not(.boss) .big { width:clamp(26px,calc(11dvh - 35px),16vw); height:auto; }
+  .retinue .foe:not(.boss) .foe-name { font-size:12px; padding:0; }
+  .retinue .foe:not(.boss) .intent img,.retinue .foe:not(.boss) .stat img { display:none; }
+  .retinue .foe:not(.boss) .intent { white-space:nowrap; font-size:11px; }
+  .retinue .foe .badge { position:absolute; top:25%; left:0; background:#151219ed; }
+  .retinue .foe .badge.burn { top:46%; }
+}
+@media(max-width:640px) and (max-height:680px) {
+  .battle .foes.retinue .foe { gap:0; }
+  .battle .retinue .foe-stats,.battle .retinue .foe-name { line-height:1.15; }
+}
 </style>

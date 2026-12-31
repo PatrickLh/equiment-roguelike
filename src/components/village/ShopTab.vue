@@ -182,4 +182,13 @@ section {
   .shop .good { padding-block:1rem; }
 }
 
+@media(max-width:940px) {
+  .shop { grid-template-columns:minmax(0,1fr); gap:0; }
+  .shop > section:nth-child(2) { display:none; }
+  .shop .text p { display:block; margin-top:.35rem; line-height:1.5; }
+  .shop .text b { flex-wrap:wrap; font-size:1.1rem; }
+  .shop .good { padding:.95rem .25rem; }
+  .shop .buy { min-height:44px; min-width:5rem; justify-content:center; }
+  .shop .buy::before { content:'购买'; }
+}
 </style>

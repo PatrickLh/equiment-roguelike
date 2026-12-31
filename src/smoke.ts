@@ -160,6 +160,43 @@ async function run(): Promise<void> {
       el.click()
       await nextTick()
     }
+    if (params.has('mobileui')) {
+      c.v.blueprints = ['iron_sword','leather_cap','wooden_staff']
+      c.v.warehouse.push(rollItem(c.state.value, BLUEPRINTS.iron_sword))
+      c.state.value = { ...c.state.value }
+      await press('.places .smith')
+      await press('.open-plans')
+      await sleep(320)
+      if (!document.querySelector('.plans .bp:first-child .ready')) throw new Error('Craftable first')
+      if (params.has('drawer')) return preview()
+      await press('.plans input')
+      if (document.querySelectorAll('.choices .bp').length !== 1) throw new Error('Availability filter')
+      await press('.plans input')
+      await press('.plans .parts button:nth-child(3)')
+      if (document.querySelectorAll('.choices .bp').length !== 1) throw new Error('Slot filter')
+      await press('.plans .bp')
+      if (document.querySelector('.plans[open]') || !document.querySelector('.smith .actions')?.textContent?.includes('皮帽')) throw new Error('Plan selection')
+      await press('.brand')
+      await press('.places .shop')
+      if (document.querySelector<HTMLElement>('.shop section:nth-child(2)')?.offsetWidth) throw new Error('Sell panel visible')
+      if (params.has('shop')) return preview()
+      const stock = c.v.potions
+      await press('.shop .buy')
+      if (c.v.potions !== stock + 1) throw new Error('Purchase failed')
+      await press('.brand')
+      await press('.places .store')
+      if (!document.querySelector('.comparison .row-stat')) throw new Error('Comparison missing')
+      await press('.comparison footer button:first-child')
+      if (!c.v.warehouse[0].locked) throw new Error('Lock failed')
+      await press('.comparison footer button:first-child')
+      if (params.has('preview')) return preview()
+      const sale = '.comparison footer button:nth-child(3)'
+      await press(sale)
+      if (!c.v.warehouse.length) throw new Error('Sold without confirmation')
+      await press(sale)
+      if (c.v.warehouse.length) throw new Error('Sale failed')
+      return preview(0)
+    }
     if (params.has('menu')) {
       const smith = document.querySelector<HTMLButtonElement>('.places .smith')!
       smith.focus()
@@ -320,11 +357,23 @@ async function run(): Promise<void> {
       await click('.loot-sheet button')
       const node = run.route.nodes.find(n => n.id === reach[0].id)!
       node.kind = 'boss'
-      node.enemies = [DUNGEONS[run.dungeon].boss, 'slime', 'wolf', 'goblin']
+      const dungeon = DUNGEONS[run.dungeon]
+      node.enemies = [dungeon.boss, ...(params.has('party') ? dungeon.bossMinions : ['slime', 'wolf', 'goblin'])]
       c.go(node.id)
       await sleep(550)
       if (document.querySelector('.world.combat')?.getBoundingClientRect().width !== innerWidth)
         throw new Error('Boss scenery does not fill the viewport')
+      if (innerWidth <= 640 && innerHeight >= 500) {
+        const hero = document.querySelector('.battle .portrait .big')!.getBoundingClientRect()
+        if ([...document.querySelectorAll('.battle .sprite .big')].some(el => el.getBoundingClientRect().left <= hero.right))
+          throw new Error('Enemies must stay right of the hero')
+        const boss = document.querySelector('.battle .boss .sprite .big')!.getBoundingClientRect()
+        const guards = [...document.querySelectorAll('.battle .foe:not(.boss) .sprite .big')].map(el => el.getBoundingClientRect())
+        if (guards.some(r => boss.width < r.width * 1.6 || r.top < boss.bottom || Math.abs(r.bottom - guards[0].bottom) > 4))
+          throw new Error('Boss formation invalid')
+        if (document.querySelector('.battle .boss .telegraph')!.getBoundingClientRect().top < document.querySelector('.round-chip')!.getBoundingClientRect().bottom)
+          throw new Error('Boss intent overlaps turn HUD')
+      }
       if (!document.querySelector('.encounter.major strong')?.textContent) throw new Error('Missing boss introduction')
       if (params.has('intro') && params.has('preview')) return preview(0)
       if (params.has('victory')) {
@@ -357,7 +406,7 @@ async function run(): Promise<void> {
         report.push('abandon=ok')
         break
       }
-      if (params.has('preview') && !params.has('result')) return preview()
+      if (params.has('preview') && !params.has('result')) return preview(1100)
       const foes = document.querySelectorAll('.battle .foe')
       const actors = document.querySelectorAll<HTMLImageElement>('.battle .sprite img.big, .battle .portrait img.big')
       const expectedSizes = [160, 80, 112, 96, 96] // treant, slime, wolf, goblin, apprentice

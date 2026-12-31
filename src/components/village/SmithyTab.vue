@@ -32,6 +32,24 @@ const result = ref<Item | null>(null)
 const smith = computed(() => c.v.smithing)
 const learned = computed(() => c.v.blueprints.map((id) => BLUEPRINTS[id]).filter((b): b is BlueprintDef => !!b))
 const filter = ref<SlotType | ''>('')
+const drawer = ref<HTMLDialogElement>()
+const part = ref<SlotType | ''>('')
+const onlyReady = ref(false)
+const ready = (bp: BlueprintDef) => canAfford(c.v.bag, bp.cost)
+const readyCount = computed(() => learned.value.filter(ready).length)
+const plans = computed(() => catalog.value
+  .filter(bp => (!part.value || bp.slot === part.value) && (trading.value || !onlyReady.value || ready(bp)))
+  .sort((a,b) => trading.value ? 0 : Number(ready(b)) - Number(ready(a))))
+function openPlans() {
+  part.value = ''
+  onlyReady.value = false
+  drawer.value?.showModal()
+}
+function selectPlan(id: string) {
+  filter.value = ''
+  picked.value = id
+  drawer.value?.close()
+}
 const ledger = ref<HTMLDialogElement>()
 const trading = ref(false)
 const catalog = computed(() => trading.value ? exchange.value : learned.value)
@@ -41,7 +59,7 @@ function cyclePlan(id: string, step: number) {
   const index = visible.value.findIndex(bp => bp.id === id)
   const next = (index + step + visible.value.length) % visible.value.length
   picked.value = visible.value[next].id
-  planList.value?.querySelectorAll<HTMLButtonElement>('.bp')[next]?.focus()
+  planList.value?.querySelectorAll<HTMLButtonElement>(':scope > .bp')[next]?.focus()
 }
 const planList = ref<HTMLElement>()
 function sources(id: string): string {
@@ -153,10 +171,30 @@ function scrap(item: Item): void {
           <option value="">全部部位</option>
           <option v-for="slot in SLOT_TYPES" :key="slot" :value="slot" :disabled="!catalog.some(bp => bp.slot === slot)">{{ slotName[slot] }}</option>
         </select>
-        <select v-if="visible.length > 1" class="compact-pick" :value="selectedId" aria-label="选择锻造图纸"
-          @change="picked = ($event.target as HTMLSelectElement).value">
-          <option v-for="bp in visible" :key="bp.id" :value="bp.id">{{ bp.name }}</option>
-        </select>
+        <button class="open-plans" aria-haspopup="dialog" @click="openPlans">
+          <img v-if="selected" class="px s24" :src="blueprintIcon(selected.id)" alt="">
+          {{ selected?.name ?? '选择图纸' }}
+          <template v-if="!trading"><i class="ready" />可打造 {{ readyCount }}</template>
+          <span>选择图纸 ▾</span>
+        </button>
+        <dialog class="plans" ref="drawer" aria-label="选择图纸" @keydown.stop @click.self="drawer?.close()">
+          <div>
+            <header><h2>{{ trading ? '残页兑换' : '选择图纸' }}</h2><button class="btn" @click="drawer?.close()">关闭</button></header>
+            <div class="parts">
+              <button :aria-pressed="!part" @click="part = ''">全部</button>
+              <button v-for="slot in SLOT_TYPES" :key="slot" :aria-pressed="part === slot" @click="part = slot">{{ slotName[slot] }}</button>
+            </div>
+            <label v-if="!trading"><input type="checkbox" v-model="onlyReady"> 仅看可打造</label>
+            <div class="scroll choices">
+              <button v-for="bp in plans" :key="bp.id" class="bp" :class="{active:bp.id===selectedId}" :aria-pressed="bp.id===selectedId" @click="selectPlan(bp.id)">
+                <span class="tile plain"><img class="px" :src="blueprintIcon(bp.id)" alt=""></span>
+                <span><b>{{ bp.name }}</b><small>{{ slotName[bp.slot] }} · {{ tierName(bp.tier) }}</small></span>
+                <template v-if="!trading"><i v-if="ready(bp)" class="ready" /><small>{{ ready(bp) ? '可打造' : '材料不足' }}</small></template>
+              </button>
+              <p v-if="!plans.length" class="muted">没有符合条件的图纸</p>
+            </div>
+          </div>
+        </dialog>
         <button
           v-for="bp in visible"
           :key="bp.id"
@@ -278,7 +316,7 @@ h1 { font:500 clamp(1.65rem,3vw,3.2rem) var(--display); letter-spacing:.18em; }
 .list nav button { flex:1; color:var(--muted); font:1.05rem var(--display); padding-block:.5rem; }
 .list nav [aria-pressed=true] { color:var(--ink); text-shadow:none; background:#cccabe; }
 select { background:#27221e; border:1px solid #fff3; color:var(--text); font:inherit; padding:.45rem; width:100%; margin-bottom:.5rem; }
-.compact-pick { display:none; }
+.open-plans { display:none; }
 .bp { width:100%; padding:.5rem; text-align:left; border:1px solid transparent; }
 .bp:is(:hover,.active) { background:var(--selection); color:var(--ink); text-shadow:none; --muted:#534a3e; border-color:transparent; }
 .bp b { font:1.12rem var(--font); }
@@ -323,9 +361,9 @@ h2 .tag { font:.86rem var(--font); color:#e7cf99; vertical-align:middle; }
   .list { display:flex; flex-wrap:wrap; padding:.3rem; gap:.25rem; }
   .list nav { width:100%; margin:0; }
   .list select { flex:1; min-width:0; margin:0; }
-  .compact-pick { display:block; }
+  .open-plans { display:flex; align-items:center; gap:.55rem; width:100%; min-height:42px; padding:0 .45rem; }
   .list nav { width:100%; }
-  .list .bp { display:none; }
+  .list > .bp,.list select,.list .drawing { display:none; }
   .actions { gap:.3rem; }
   .actions .btn { padding:.35rem .6rem; font-size:1rem; }
   .xp { font-size:.82rem; gap:.2rem; }
@@ -401,5 +439,22 @@ h2 .tag { font:.86rem var(--font); color:#e7cf99; vertical-align:middle; }
   .head .big { background:url('../../art/seal.svg') center/contain no-repeat; border:0; }
   .head .big img { width:65%; height:65%; }
   .detail .section-title { border-bottom:1px solid var(--line-hi); color:var(--gold-hi); }
+}
+ .open-plans span { margin-left:auto; color:var(--gold-hi); }
+.plans { margin:auto auto 0; width:min(100%,34rem); max-width:100%; padding:0; border:1px solid var(--line-hi); color:var(--text); background:#191719f7; }
+.plans::backdrop { background:#080509aa; backdrop-filter:blur(3px); }
+.plans > div { padding:1rem 1rem max(1rem,env(safe-area-inset-bottom)); display:flex; flex-direction:column; height:min(72dvh,34rem); gap:.7rem; }
+.plans header,.parts,.plans label { display:flex; align-items:center; justify-content:space-between; }
+.plans label { justify-content:start; gap:.55rem; min-height:36px; }
+.parts button { flex:1; min-height:40px; border-block:1px solid var(--line); }
+.parts button[aria-pressed=true] { background:var(--selection); color:var(--ink); text-shadow:none; }
+.plans .bp { border-bottom:1px solid var(--line); min-height:54px; }
+.plans .bp > small { margin-left:auto; }
+.plans .ready + small { margin-left:0; }
+.plans .ready { background:#57cf94; border:1px solid #224e34; }
+.choices { min-height:5rem; overscroll-behavior:contain; }
+@media(prefers-reduced-motion:no-preference) {
+  .plans[open] { animation:pull-up .21s ease-out; }
+  @keyframes pull-up { from { translate:0 60%; opacity:0; } }
 }
 </style>

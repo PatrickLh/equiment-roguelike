@@ -179,7 +179,7 @@ async function main() {
           console.log(icons.result.value)
         }
         const params = new URL(previewUrl).searchParams
-        const scene = params.has('reveal') ? 'reveal'
+        const scene = params.has('party') ? (params.has('mine') ? 'mine-party' : 'forest-party') : params.has('drawer') ? 'drawer' : params.has('mobileui') && !params.has('shop') ? 'comparison' : params.has('reveal') ? 'reveal'
           : params.has('effects') ? 'chain'
           : params.has('trail') ? (params.get('stop') === '1' ? 'camp' : params.get('stop') === '2' ? 'cache' : 'chest')
           : params.has('intro') ? 'intro'

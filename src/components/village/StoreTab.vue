@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { AFFIXES, MATERIALS, SKILLS } from '../../core/data'
 import { contentUid, sellPrice } from '../../core/items'
 import { SLOT_TYPES } from '../../core/types'
@@ -9,6 +9,7 @@ import type { DismantleChoice } from '../../core/village'
 import { materialIcon, slotIcon, tileIcon, uiIcon } from '../../ui/icons'
 import { blueprintName, materialSources, slotName, socketDesc, socketIcon, socketLabel, socketTag, sortItems, tierName } from '../../ui/format'
 import { useController, view } from '../../ui/use'
+import MobileComparison from '../MobileComparison.vue'
 import ItemCard from '../ItemCard.vue'
 import ItemTile from '../ItemTile.vue'
 
@@ -27,6 +28,12 @@ const items = computed(() => sortItems(c.v.warehouse.filter((it) => view.storeSl
 // With nothing picked, the first item of the list is shown, so the panel is never empty on a touch screen.
 const selected = computed(() => items.value.find((it) => it.uid === view.storeUid) ?? items.value[0] ?? null)
 const worn = computed(() => (selected.value ? (c.v.equip[selected.value.slot] ?? null) : null))
+const narrow = matchMedia('(max-width:940px)')
+const mobile = ref(narrow.matches)
+const resize = () => { mobile.value = narrow.matches }
+narrow.addEventListener('change', resize)
+onBeforeUnmount(() => narrow.removeEventListener('change', resize))
+const comparing = computed(() => mobile.value && !!worn.value)
 const socketed = computed(() => selected.value?.sockets.filter((s) => s !== null).length ?? 0)
 const price = computed(() => (selected.value ? sellPrice(selected.value) : 0))
 
@@ -144,18 +151,21 @@ const have = (m: MaterialDef): number => c.v.bag[m.id] ?? 0
     </aside>
 
     <section v-if="cat === 'gear' && selected" class="scroll detail">
-      <ItemCard v-if="worn" :item="worn" compact class="worn" />
-      <p v-if="worn" class="dim small compare">战力与属性变化均相对当前穿戴</p>
-      <ItemCard :item="selected" :compare="worn" sticky>
+      <ItemCard v-if="worn && !comparing" :item="worn" compact class="worn" />
+      <p v-if="worn && !comparing" class="dim small compare">战力与属性变化均相对当前穿戴</p>
+      <component :is="comparing ? MobileComparison : ItemCard" :key="selected.uid" :item="selected" :compare="worn" sticky>
+        <template #warning>
+          <p v-if="sureSell && socketed" class="bad">出售将同时失去 {{ socketed }} 个已镶嵌配件。</p>
+        </template>
         <template #actions>
           <button class="btn" :aria-pressed="!!selected.locked" @click="c.setItemLock(selected.uid, !selected.locked)">{{ selected.locked ? '解锁' : '锁定' }}</button>
           <button class="btn danger" :disabled="selected.locked" @click="sureSell = false; keeping = choices[0] ?? { kind: 'skill' }">拆解</button>
           <button class="btn" :disabled="selected.locked" @click="sell(selected)">{{ sureSell ? `确定出售？+${price} 金币` : `出售 +${price} 金币` }}</button>
           <button class="btn primary" @click="equip(selected)">{{ worn ? '替换身上的' : '装备' }}</button>
         </template>
-      </ItemCard>
+      </component>
 
-      <p v-if="sureSell && socketed" class="bad">出售将同时失去 {{ socketed }} 个已镶嵌配件。</p>
+      <p v-if="!comparing && sureSell && socketed" class="bad">出售将同时失去 {{ socketed }} 个已镶嵌配件。</p>
       <div v-if="keeping" ref="pickerEl" class="picker panel">
         <h3 class="section-title">拆解 {{ blueprintName(selected.bp) }} <em>装备会消失，只能留下一条</em></h3>
         <template v-if="choices.length">
@@ -405,4 +415,9 @@ aside {
 .store.vacant aside { border-bottom:0; }
 .store.vacant .empty { border-top:1px solid var(--line); padding:2rem 1rem; }
 .store.vacant .body { padding:0; }
+@media(max-width:940px) {
+  .store:has(.comparison) { grid-template-rows:fit-content(40%) minmax(0,1fr); }
+  .detail:has(.comparison) { display:block; padding:0; }
+  .detail:has(.picker) .comparison { height:auto; }
+}
 </style>
