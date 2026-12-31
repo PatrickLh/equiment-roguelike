@@ -30,7 +30,7 @@ const ready = ref(false)
 }
 .landscape {
   position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
-  width:max(100cqw,200cqh); aspect-ratio:2; background:url('../art/world.png') center top/100% 200%;
+  width:max(100cqw,200cqh); aspect-ratio:2; background:url('../art/world.webp') center top/100% 200%;
   filter:saturate(.88);
 }
 .forest .landscape { background-position:center bottom; }

@@ -23,10 +23,13 @@ describe('scene audio', () => {
     const gains: { value: number; setTargetAtTime: ReturnType<typeof vi.fn> }[] = []
     const param = () => ({ value: 0, setTargetAtTime: vi.fn(), setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() })
     const node = () => ({ connect: vi.fn(), disconnect: vi.fn(), start: starts, stop: vi.fn(), frequency: param() })
+    let state = 'suspended'
+    const resume = vi.fn().mockRejectedValueOnce(new Error('gesture required')).mockResolvedValue(undefined)
     vi.stubGlobal('AudioContext', class {
       currentTime = 0
       sampleRate = 100
-      state = 'running'
+      get state() { return state }
+      resume = resume
       createGain() {
         const gain = param()
         gains.push(gain)
@@ -40,6 +43,16 @@ describe('scene audio', () => {
     const audio = new AudioEngine()
     audio.setLevels({ music: 20, ambience: 0, effects: 85 })
     audio.unlock()
+    expect(resume).toHaveBeenCalledTimes(1)
+    audio.unlock()
+    expect(resume).toHaveBeenCalledTimes(2)
+    state = 'interrupted'
+    audio.setHidden(true)
+    audio.unlock()
+    expect(resume).toHaveBeenCalledTimes(2)
+    audio.setHidden(false)
+    expect(resume).toHaveBeenCalledTimes(3)
+    state = 'running'
     expect(gains.slice(1, 4).map(g => g.value)).toEqual([0.2, 0.85, 0])
     starts.mockClear()
     audio.play('hit', 156)

@@ -505,6 +505,33 @@ async function run(): Promise<void> {
       await sleep(600)
       const b = c.battle.value!
       if (c.state.value.run?.steps !== 1 || b.enemies.length !== 2) throw new Error('Unexpected step count')
+      if (params.has('hud')) {
+        await document.fonts.ready
+        await sleep(450)
+        const battle = c.state.value.run!.battle!
+        const original = battle.block
+        const positions = () => ['.me > .hp', '.me > .energy', '.hand', '.battle .end'].map(selector =>
+          document.querySelector(selector)!.getBoundingClientRect().top)
+        const before = positions()
+        for (const block of [0, 12, 0, original]) {
+          battle.block = block
+          c.state.value = { ...c.state.value }
+          await nextTick()
+          const badge = document.querySelector('.me .blocked')!
+          if ((getComputedStyle(badge).visibility === 'visible') !== (block > 0)) throw new Error('Block visibility')
+          if (positions().some((y, i) => Math.abs(y - before[i]) > 0.5)) throw new Error('HUD moved on block')
+        }
+        const costs = document.querySelectorAll('.hand .cost')
+        if (!costs.length) throw new Error('Missing costs')
+        costs.forEach(cost => {
+          const box = cost.getBoundingClientRect()
+          const digit = cost.querySelector('.cost-value')!.getBoundingClientRect()
+          if (!digit.width) return
+          if (Math.abs(box.left + box.right - digit.left - digit.right) > 1 ||
+              Math.abs(box.top + box.bottom - digit.top - digit.bottom) > 1) throw new Error('Off-center cost')
+        })
+        report.push('stable block, centered costs')
+      }
       if (params.has('outfit')) {
         const blade = document.querySelector<HTMLImageElement>('.portrait .held')
         if (!blade?.src.includes('mithril_sword')) throw new Error('Equipped weapon missing')

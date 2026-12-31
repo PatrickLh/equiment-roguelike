@@ -153,7 +153,7 @@ function openSlot(slot: SlotType): void {
       <dialog ref="profile" class="hero panel" aria-label="角色总览" @keydown.stop @click.self="profile?.close()">
         <button class="close btn sm" @click="profile?.close()">关闭</button>
         <div class="portrait">
-          <img class="illustration" loading="lazy" src="../art/apprentice.png" alt="">
+          <img class="illustration" loading="lazy" src="../art/apprentice.webp" alt="">
           <div class="identity">
             <img class="px face" :src="hero" alt="">
             <div class="who">
@@ -206,7 +206,7 @@ function openSlot(slot: SlotType): void {
           {{ t.name }}
           <small v-if="t.id === 'smith' && readyCount">{{ readyCount }}</small>
         </button>
-        <img v-if="tab === 'gear' && !home" class="outfitter" src="../art/apprentice.png" alt="">
+        <img v-if="tab === 'gear' && !home" class="outfitter" src="../art/apprentice.webp" alt="">
       </nav>
       <div v-if="home" class="encounter">
         <aside class="speech">

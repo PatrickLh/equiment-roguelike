@@ -580,8 +580,8 @@ export class Controller {
 
   toggleMute(): void {
     this.muted.value = !this.muted.value
-    this.audio.unlock()
     this.audio.setMuted(this.muted.value)
+    if (!this.muted.value) this.audio.unlock()
     try {
       localStorage.setItem(MUTE_KEY, this.muted.value ? '1' : '0')
     } catch {

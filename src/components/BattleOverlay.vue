@@ -280,7 +280,7 @@ function moveCard(index: number, step: number) {
             <div class="bar hp"><i :style="{ width: hpPct }" /></div>
             <b>{{ player?.hp }}<small>/{{ maxHp }}</small></b>
           </div>
-          <div v-if="battle.block > 0" class="blocked">
+          <div class="blocked" :class="{ inactive: battle.block <= 0 }">
             <img class="px s16" :src="uiIcon('shield')" alt="">
             <b>格挡 {{ battle.block }}</b>
           </div>
@@ -604,6 +604,7 @@ function moveCard(index: number, step: number) {
 }
 .me {
   display: grid;
+  grid-template-columns: 1fr auto;
   gap: 0.28rem;
   min-width: 10.5rem;
 }
@@ -623,7 +624,14 @@ function moveCard(index: number, step: number) {
   color: var(--muted);
   font-weight: 400;
 }
+.me > .hp { grid-column: 1 / -1; }
+.me > .energy { grid-column: 1; grid-row: 2; }
+.blocked.inactive { visibility: hidden; }
 .blocked {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 0.3rem;
@@ -1098,8 +1106,8 @@ function moveCard(index: number, step: number) {
   .battle .me { position:absolute; left:2.8vw; bottom:8%; width:calc(var(--console) - 2.8vw); padding:.55rem 1rem; background:var(--glass); border-left:2px solid var(--line-hi); grid-template-columns:1fr auto; }
   .identity { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line-hi); font:1.35rem var(--display); }
   .identity small { font:1rem var(--font); }
-  .me > .hp { grid-column:1/-1; }
-  .energy { grid-column:1; grid-row:3; gap:.38rem; }
+
+  .me > .energy { grid-column:1; grid-row:3; gap:.38rem; }
   .blocked { grid-column:2; grid-row:3; }
   .battle .actions { position:absolute; right:3%; bottom:8%; display:flex; flex-direction:row; gap:0; border-block:1px solid var(--line-hi); background:#140f10c4; }
   .battle .actions .btn { padding:.5rem 1.2rem; min-height:3.25rem; border:0; background:none; color:var(--text); box-shadow:none; }
@@ -1137,9 +1145,16 @@ function moveCard(index: number, step: number) {
   .battle .hand .card.picked { background:var(--selection); border-color:transparent; }
   .battle .hand .card .art { grid-area:1/1; margin:0; width:22px; height:22px; }
   .battle .hand .name { grid-area:1/2; margin:0; }
-  .battle .hand .cost { grid-area:1/3; position:static; width:17px; height:17px; font-size:12px; rotate:45deg; border-radius:0; background:#efda9a; text-shadow:none; }
-  .battle .hand .card .cost.free { background:#c9dada; }
-  .battle .hand .card .cost-value { rotate:-45deg; }
+  .battle .hand .cost {
+    grid-area:1/3; position:relative; inset:auto; place-self:center;
+    width:17px; height:17px; font-size:12px; line-height:1; letter-spacing:0;
+    border:0; background:none; text-shadow:none; text-align:center;
+  }
+  .battle .hand .cost::before {
+    content:""; position:absolute; inset:0; transform:rotate(45deg);
+    background:#efda9a; border:1px solid #6e5a2c; }
+  .battle .hand .card .cost.free::before { background:#c9dada; }
+  .battle .hand .card .cost-value { position:relative; font-variant-numeric:tabular-nums; }
   .battle .hand .card:not(.picked) { background:linear-gradient(100deg,#211b19eb,#181313c4); border-color:var(--line-hi); }
   .battle .hand .desc { grid-area:2/1/3/4; margin:0; }
   .battle .aim-hint { position:absolute; top:19%; font-size:.85rem; padding:.25rem .4rem; pointer-events:none; }
@@ -1181,7 +1196,7 @@ function moveCard(index: number, step: number) {
 
 @media(min-width:900px) and (min-height:570px) {
   .battle .me { --face:min(6.3vw,10vh); padding-left:calc(var(--face) + 1.2rem); background:linear-gradient(90deg,#463128de,#140f11cd 65%,#110f11a6); border-block:1px solid var(--line-hi); }
-  .identity .bust { position:absolute; left:0; bottom:0; width:var(--face); height:100%; background:url("../art/apprentice.png") center top/165% auto no-repeat; mask-image:linear-gradient(90deg,black 78%,transparent); }
+  .identity .bust { position:absolute; left:0; bottom:0; width:var(--face); height:100%; background:url("../art/apprentice.webp") center top/165% auto no-repeat; mask-image:linear-gradient(90deg,black 78%,transparent); }
   .battle .command-title svg { color:var(--gold-hi); flex:none; }
   .battle .command-title::after { content:''; flex:1; height:1px; background:linear-gradient(90deg,var(--line-hi),transparent); }
   .battle .command-help { background:linear-gradient(90deg,#120e10df,#120e10a6); }

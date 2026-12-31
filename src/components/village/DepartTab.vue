@@ -186,7 +186,7 @@ const cards = computed(() =>
 .routes button { padding:.65rem 1rem; font:1.18rem var(--display); color:#d8dbe0; }
 .routes small,.hint,.bps small { font:.86rem/1.6 var(--font); color:var(--muted); }
 .dungeon { min-height:0; min-width:0; display:grid; grid-template-columns:minmax(0,1.25fr) minmax(24rem,1fr); background:#080f1ade; }
-.vista { display:flex; align-items:end; padding:clamp(1rem,3vw,4rem); background:linear-gradient(transparent 35%,#07111cef),url('../../art/world.png') 50% bottom / auto 202% no-repeat; }
+.vista { display:flex; align-items:end; padding:clamp(1rem,3vw,4rem); background:linear-gradient(transparent 35%,#07111cef),url('../../art/world.webp') 50% bottom / auto 202% no-repeat; }
 [data-theme="old_mine"] .vista { filter:grayscale(.85); background:radial-gradient(ellipse at 50% 35%,#756553,#111725 75%); }
 .summary h2 { font:500 clamp(1.8rem,3vw,3.5rem) var(--display); letter-spacing:.12em; }
 .summary .tag { letter-spacing:0; font:1rem var(--font); color:var(--gold-hi); padding:.1rem .45rem; }
@@ -219,7 +219,7 @@ button[aria-pressed=true],button[aria-pressed]:hover { background:var(--selectio
   .depart { gap:.4rem; }
   .routes button { flex:1; justify-content:center; font-size:1rem; padding:.45rem 0; }
   .dungeon { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
-  .vista { padding:.8rem 1rem; background-image:linear-gradient(90deg,#070f1fde,#0c162686),url('../../art/world.png'); background-size:cover,100% auto; background-position:center,center 78%; }
+  .vista { padding:.8rem 1rem; background-image:linear-gradient(90deg,#070f1fde,#0c162686),url('../../art/world.webp'); background-size:cover,100% auto; background-position:center,center 78%; }
   .summary h2 { font-size:1.6rem; }
   .summary p { margin:.2rem 0; font-size:.85rem; line-height:1.4; }
   .brief { gap:.45rem; }

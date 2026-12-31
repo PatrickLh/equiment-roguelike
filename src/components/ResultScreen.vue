@@ -55,7 +55,7 @@ const lootKey = (r: RunResult, list: 'gained' | 'lost', i: number): string => `$
 <template>
   <div v-if="result && head" class="result" :class="head.tone">
     <div class="panel box scroll">
-      <div class="epilogue" aria-hidden="true"><img src="../art/apprentice.png" alt=""></div>
+      <div class="epilogue" aria-hidden="true"><img src="../art/apprentice.webp" alt=""></div>
       <header class="head">
 
         <div class="titles">

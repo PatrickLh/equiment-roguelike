@@ -247,15 +247,32 @@ export class AudioEngine {
   private mode: MusicMode = 'title'
   private muted = false
 
-  // Browsers only allow sound after a user gesture, so call this on the first tap or key.
+  private resume(ctx: AudioContext): void {
+    // Safari also reports "interrupted" after screen lock or another audio session.
+    if (this.hidden || this.muted || ctx.state === 'running' || ctx.state === 'closed') return
+    void ctx.resume().catch(() => { /* A fresh user gesture can retry. */ })
+  }
+
+  // Call synchronously from a user gesture, including the first touchend.
   unlock(): void {
-    if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume()
+    if (this.hidden || this.muted) return
+    if (this.ctx && this.ctx.state !== 'closed') {
+      this.resume(this.ctx)
       return
     }
+    if (this.timer !== null) window.clearInterval(this.timer)
+    this.timer = null
+    this.nextWind = this.nextDetail = this.nextRumble = 0
     try {
-      const ctx = new AudioContext()
+      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
+      if (session) session.type = 'playback'
+    } catch { /* Unsupported or restricted by the browser. */ }
+    try {
+      const Context = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (!Context) return
+      const ctx = new Context()
       this.ctx = ctx
+      this.resume(ctx)
       this.master = ctx.createGain()
       this.master.gain.value = this.muted || this.hidden ? 0 : 0.6
       this.master.connect(ctx.destination)
@@ -291,6 +308,7 @@ export class AudioEngine {
   setHidden(hidden: boolean): void {
     this.hidden = hidden
     this.setMuted(this.muted)
+    if (!hidden && this.ctx) this.resume(this.ctx)
   }
 
   isMuted(): boolean {

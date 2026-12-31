@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { DUNGEONS } from './core/data'
+import { warmSprites } from './ui/atlas'
 import BattleEffects from './components/BattleEffects.vue'
 import WorldScene from './components/WorldScene.vue'
 import HelpModal from './components/HelpModal.vue'
@@ -20,6 +22,17 @@ const shown = computed(() => (screen.value === 'dungeon' ? toasts.value.filter((
 
 // Class methods lose their `this` when handed to addEventListener, so go through arrows.
 const unlock = (): void => c.unlock()
+const gestures = ['pointerup', 'touchend', 'click'] as const
+
+// Fetch only the upcoming scene's artwork while its transition is playing.
+watch(() => overlay.on, showing => {
+  if (!showing) return
+  const d = DUNGEONS[overlay.destination]
+  const ids = d
+    ? [d.boss, d.elite, ...d.monsters.map(m => m.id), ...d.bossMinions]
+    : c.v.blueprints
+  warmSprites(ids)
+})
 
 function onKey(e: KeyboardEvent): void {
   c.unlock()
@@ -35,13 +48,15 @@ const visibility = () => c.audio.setHidden(document.hidden)
 onMounted(() => {
   visibility()
   document.addEventListener('visibilitychange', visibility)
-  window.addEventListener('pointerdown', unlock, { passive: true })
+  window.addEventListener('pageshow', visibility)
+  for (const gesture of gestures) window.addEventListener(gesture, unlock, { passive:true, capture:true })
   window.addEventListener('keydown', onKey)
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', visibility)
-  window.removeEventListener('pointerdown', unlock)
+  window.removeEventListener('pageshow', visibility)
+  for (const gesture of gestures) window.removeEventListener(gesture, unlock, true)
   window.removeEventListener('keydown', onKey)
 })
 </script>
@@ -207,7 +222,7 @@ onBeforeUnmount(() => {
 .veil { overflow:hidden; isolation:isolate; }
 .vista {
   position:absolute; inset:0; z-index:-1; opacity:.52;
-  background:url('./art/world.png') center top / max(100vw,200dvh) auto no-repeat;
+  background:url('./art/world.webp') center top / max(100vw,200dvh) auto no-repeat;
   mask-image:linear-gradient(transparent,#000 26%,#0005 50%,#000 76%,transparent);
 }
 .vista.mist_forest { background-position:center bottom; }

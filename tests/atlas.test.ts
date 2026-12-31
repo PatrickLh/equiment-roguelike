@@ -5,7 +5,7 @@ import { actions, steps, heading, gripStyle, offensivePose } from '../src/ui/mot
 import { skillIcon, blueprintIcon, heroIcon, itemIcon, materialIcon, monsterIcon } from '../src/ui/icons'
 import { readFileSync } from 'node:fs'
 
-it('routes all sample assets to distinct PNGs with the expected canvas sizes', () => {
+it('routes all sample assets to distinct lossless WebPs with the expected canvas sizes', () => {
   const sizes = new Map<string, number>()
   for (const armor of ['cloth_robe', 'leather_armor', 'chainmail']) {
     for (const helmet of ['none', 'leather_cap']) sizes.set(heroIcon('down', armor, helmet), 96)
@@ -25,9 +25,11 @@ it('routes all sample assets to distinct PNGs with the expected canvas sizes', (
   }
   expect(sizes.size).toBe(99)
   for (const [url, size] of sizes) {
-    expect(url).toMatch(/^\/src\/art\/sprites\//)
-    const png = readFileSync('.' + url)
-    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([size, size])
+    expect(url).toMatch(/^\/src\/art\/runtime\/.+\.webp$/)
+    const webp = readFileSync('.' + url)
+    expect(webp.toString('ascii', 12, 16)).toBe('VP8L')
+    const bits = webp.readUInt32LE(21)
+    expect([1 + (bits & 16383), 1 + ((bits >>> 14) & 16383)]).toEqual([size, size])
   }
 })
 
