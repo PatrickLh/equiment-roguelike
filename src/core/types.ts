@@ -130,6 +130,7 @@ export interface DungeonDef {
   floorItems: { id: string; weight: number }[]
   firstChoice: string[]
   clearGold: number
+  bossMusic?: string
   music?: string
   theme: string
 }

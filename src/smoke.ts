@@ -7,6 +7,7 @@ import App from './App.vue'
 import './style.css'
 import { rollItem } from './core/craft'
 import { BLUEPRINTS, DUNGEONS } from './core/data'
+import { blendLoop, captureTail } from './audio/loop'
 import { Controller } from './ui/controller'
 import { provideController } from './ui/use'
 
@@ -111,6 +112,12 @@ async function preview(delay = 550) {
 }
 
 async function run(): Promise<void> {
+  const scores: string[] = []
+  const playMusic = c.audio.music.bind(c.audio)
+  c.audio.music = (...args) => {
+    scores.push(args[2] ?? args[0])
+    playMusic(...args)
+  }
   if (params.has('title') && params.has('preview')) return preview()
   if (params.has('mix')) {
     const press = async (selector: string) => {
@@ -155,21 +162,41 @@ async function run(): Promise<void> {
     c.v.cleared.push('mist_forest')
     c.state.value = { ...c.state.value }
     await nextTick()
+    const sweep = document.querySelector<HTMLButtonElement>('.sweep-open')!
+    const box = sweep.getBoundingClientRect()
+    const go = document.querySelector('.go')!.getBoundingClientRect()
+    if (box.top !== go.top || box.right > go.left || go.right > innerWidth || box.bottom > innerHeight ||
+        !sweep.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2))) throw new Error('Sweep placement')
+    await press('.sweep-open')
     await press('.raid button')
     await press('.rewards[open] button')
+    await press('.sweep-open')
     await press('.raid .primary')
     if (!document.querySelector('.rewards[open]')?.textContent?.includes('×4')) throw new Error('Batch failed')
     const ctx = new AudioContext()
-    for (const name of ['title','village','forest','mine']) {
-      const data = await (await fetch('/music/' + name + '.m4a')).arrayBuffer()
+    const durations = { title:120, village:90, forest:90, mine:90, battle:90, elite:90,
+      forest_boss:120, mine_boss:120, victory:8, defeat:10 }
+    for (const [name, expected] of Object.entries(durations)) {
+      const data = await (await fetch('/music/score/' + name + '.m4a')).arrayBuffer()
       const track = await ctx.decodeAudioData(data)
-      if (track.duration < 58 || track.duration > 60) throw new Error('Duration ' + name)
+      if (expected > 10) {
+        const tail = captureTail(track)
+        for (const offset of name.endsWith('_boss') ? [0,60,90] : [0]) {
+          const restart = blendLoop(track,tail,offset)
+          for (let ch=0; ch<track.numberOfChannels; ch++) {
+            const data = track.getChannelData(ch)
+            if (data[data.length-1] !== data[Math.round(restart*track.sampleRate)-1])
+              throw new Error('Loop discontinuity ' + name)
+          }
+        }
+      }
+      if (Math.abs(track.duration - expected) > .15) throw new Error('Duration ' + name)
     }
     await ctx.close()
     const result = document.createElement("div")
     result.id = "smoke-result"
     document.body.appendChild(result)
-    result.textContent = 'SMOKE-OK guide, single and batch sweeps, four tracks decoded'
+    result.textContent = 'SMOKE-OK guide, single and batch sweeps, ten tracks decoded'
     return
   }
   c.guideDone('skip')
@@ -328,6 +355,30 @@ async function run(): Promise<void> {
   if (document.querySelectorAll('.map .edge.active').length !== c.route.value?.reachCount)
     throw new Error('Entrance paths do not match available nodes')
   report.push(`dungeon=${c.screen.value} reach=${c.route.value?.reachCount ?? 0}`)
+  if (params.has('tools')) {
+    const buttons = document.querySelectorAll<HTMLButtonElement>('.corner .util button')
+    if (buttons.length !== 3) throw new Error('Missing utility buttons')
+    const muted = c.muted.value
+    for (const i of [0,0,1,2]) {
+      const before = c.muted.value
+      const button = buttons[i]
+      const r = button.getBoundingClientRect()
+      const hit = document.elementFromPoint(r.x + r.width/2, r.y + r.height/2)
+      if (!button.contains(hit)) throw new Error(button.title + ' pointer=' + getComputedStyle(button).pointerEvents + ' hit=' + hit?.tagName)
+      hit!.dispatchEvent(new MouseEvent('click', { bubbles:true }))
+      await nextTick()
+      if (!i) {
+        if (button.title !== (c.muted.value ? '开启声音' : '关闭声音') || c.muted.value === before) throw new Error('Mute failed')
+      } else {
+        const dialog = document.querySelector<HTMLDialogElement>('dialog.system[open]')
+        if (!dialog || c.systemPage.value !== (i === 1 ? 'sound' : 'keys')) throw new Error('Panel failed ' + i)
+        dialog.close()
+        await sleep(100)
+      }
+    }
+    if (muted !== c.muted.value) throw new Error('Unmute failed')
+    return preview(50)
+  }
   if (measure) await measureScreen('route')
   if (params.has('route') && params.has('preview')) {
     await Promise.all(document.getAnimations().filter(a => a.effect?.getComputedTiming().iterations === 1)
@@ -406,6 +457,7 @@ async function run(): Promise<void> {
       }
       if (!document.querySelector('.encounter.major strong')?.textContent) throw new Error('Missing boss introduction')
       if (params.has('intro') && params.has('preview')) return preview(0)
+      if (!scores.includes(mine ? 'mine_boss' : 'forest_boss')) throw new Error('Wrong boss music ' + scores)
       if (params.has('victory')) {
         run.steps = run.route.layers.length
         for (const m of run.monsters) m.hp = 1
@@ -419,7 +471,8 @@ async function run(): Promise<void> {
           throw new Error('Missing victory ledger')
         checkResultIcons()
         if (params.has('preview')) return preview()
-        report.push('victory=ok')
+        if (scores.filter(s => s === 'victory').length !== 1) throw new Error('Missing victory music ' + scores)
+        report.push('victory=ok', scores.slice(-3).join(' → '))
         break
       }
       if (params.has('abandon')) {
@@ -501,6 +554,7 @@ async function run(): Promise<void> {
         await sleep(80)
       }
       if (!document.querySelector('.encounter')?.textContent?.includes('战斗胜利')) throw new Error('Missing victory cue')
+      if (scores.includes('victory')) throw new Error('Victory music before clear')
       if (run.battle || document.querySelectorAll('.battle-fx canvas').length !== (reduced ? 0 : 2)) throw new Error('Missing final dissolve')
       await sleep(1000)
       if (document.querySelector('.battle-fx i')) throw new Error('Effects leaked')

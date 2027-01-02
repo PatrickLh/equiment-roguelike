@@ -12,7 +12,7 @@ import { nodeOf, reachableNodes } from '../core/route'
 import type { DismantleChoice } from '../core/village'
 import type { BattleCard, EventKind, Ev, GameState, Intent, Item, LootEntry, NodeKind, NoteKind, RouteNode, SlotType, VillageState, Ware } from '../core/types'
 import { AudioEngine, defaultLevels, readLevels, type Channel } from '../audio/sfx'
-import type { MusicMode, Sfx } from '../audio/sfx'
+import type { Sfx } from '../audio/sfx'
 import { itemIcon, materialIcon, monsterIcon, tileIcon, uiIcon } from './icons'
 
 export const SAVE_KEY = 'west-roguelike-glm-v2-save'
@@ -172,7 +172,7 @@ const EVENT_SFX: Partial<Record<Ev['t'], Sfx>> = {
   equip: 'equip',
   smithLevel: 'levelup',
   learn: 'learn',
-  escape: 'clear',
+  escape: 'passage',
   playerDie: 'death',
 }
 
@@ -473,7 +473,7 @@ export class Controller {
     this.addNotes(events)
     this.sound(events)
     this.persist()
-    this.syncMusic()
+    this.syncMusic(events)
     for (const l of this.listeners) l(events)
     if (events.some((e) => e.t === 'playerDie')) void this.death()
   }
@@ -541,7 +541,7 @@ export class Controller {
       } else if (e.t === 'battleStart') {
         this.audio.play(e.boss ? 'door' : 'warn')
       } else if (e.t === 'battleEnd') {
-        playOnce(e.won ? 'clear' : 'death', impactAt + 90)
+        if (!e.won) playOnce('death', impactAt + 90)
       } else if (e.t === 'hit') {
         playOnce(e.player ? 'hurt' : e.crit ? 'crit' : 'hit', impactAt)
       } else if (e.t === 'pickup' && e.kind === 'gold') {
@@ -553,22 +553,31 @@ export class Controller {
     }
   }
 
-  private syncMusic(): void {
+  private syncMusic(events: Ev[] = []): void {
     const st = this.state.value
     const run = st.run
-    let mode: MusicMode = this.started.value ? 'off' : 'title'
-    if (this.started.value) {
-      if (run && run.status === 'active') mode = run.battle?.from === 'boss' ? 'boss' : run.dungeon === 'old_mine' ? 'mine' : 'forest'
-      else if (st.pending?.type !== 'salvage' && st.lastResult?.outcome !== 'dead') mode = 'village'
-    }
+    if (!this.started.value) return this.audio.music('title')
     const dungeon = run && DUNGEONS[run.dungeon]
-    const track = dungeon && (mode === 'mine' || mode === 'forest') ? dungeon.music ?? dungeon.id : mode
-    this.audio.music(mode, dungeon?.theme === 'mine' ? 'mine' : 'forest', track)
-  }
-
-  private click(): void {
-    this.audio.unlock()
-    this.audio.play('click')
+    const terrain = dungeon?.theme === 'mine' ? 'mine' : 'forest'
+    const lost = events.some(e => e.t === 'playerDie')
+    const won = st.lastResult?.outcome === 'cleared' && events.some(e => e.t === 'clear')
+    if (lost || won) {
+      this.audio.music(terrain, terrain, lost ? 'defeat' : 'victory', 0, () => this.syncMusic())
+      return
+    }
+    if (run && dungeon && run.status === 'active') {
+      const exploration = dungeon.music ?? dungeon.id
+      if (run.battle?.from === 'boss') {
+        const boss = enemiesOf(run).find(m => m.boss)
+        const hp = boss ? boss.hp / boss.maxHp : 0
+        this.audio.music('boss', terrain, dungeon.bossMusic ?? exploration + '_boss', hp <= .2 ? 2 : hp <= .5 ? 1 : 0)
+      } else if (run.battle) {
+        const elite = nodeOf(run.route, run.cursor)?.kind === 'elite'
+        this.audio.music(terrain, terrain, elite ? 'elite' : 'battle')
+      } else this.audio.music(terrain, terrain, exploration)
+      return
+    }
+    this.audio.music(st.pending?.type === 'salvage' || st.lastResult?.outcome === 'dead' ? 'off' : 'village')
   }
 
   setLevel(channel: Channel, value: number): void {
@@ -602,7 +611,6 @@ export class Controller {
     if (this.busy.value || this.screen.value !== 'village') return null
     const result = this.game.sweep(id, count)
     if (result) {
-      this.click()
       this.publish()
     }
     return result
@@ -614,7 +622,6 @@ export class Controller {
   }
 
   startNew(): void {
-    this.click()
     this.tab.value = 'home'
     this.game = Game.newGame(freshSeed())
     this.game.st.village.guide = []
@@ -625,7 +632,6 @@ export class Controller {
   }
 
   continueGame(): void {
-    this.click()
     this.started.value = true
     const run = this.state.value.run
     if (run && run.status === 'active') {
@@ -636,7 +642,6 @@ export class Controller {
   }
 
   toTitle(): void {
-    this.click()
     this.started.value = false
     // Every screen that can lead here has already written the save.
     this.hasSave.value = true
@@ -695,17 +700,14 @@ export class Controller {
   }
 
   equip(uid: number): void {
-    this.click()
     this.act((g) => g.equip(uid))
   }
 
   unequip(slot: SlotType): void {
-    this.click()
     this.act((g) => g.unequip(slot))
   }
 
   dismantle(uid: number, choice: DismantleChoice): void {
-    this.click()
     this.act((g) => g.dismantle(uid, choice))
   }
 
@@ -726,38 +728,31 @@ export class Controller {
   }
 
   toggleSkill(uid: number): void {
-    this.click()
     this.act((g) => g.toggleSkill(uid))
   }
 
   buy(kind: 'potion' | 'scroll'): void {
-    this.click()
     this.act((g) => g.buy(kind))
   }
 
   setItemLock(uid: number, locked: boolean): void {
-    this.click()
     this.act(g => g.setItemLock(uid, locked))
   }
 
   sell(uid: number): void {
-    this.click()
     this.act((g) => g.sell(uid))
   }
 
   exchangePages(bpId: string): void {
-    this.click()
     this.act((g) => g.exchangePages(bpId))
   }
 
   chooseFirstClear(bpId: string): void {
-    this.click()
     this.act((g) => g.chooseFirstClear(bpId))
   }
 
   dismissResult(destination: 'home' | 'smith' = 'home'): void {
     this.tab.value = destination
-    this.click()
     void this.arrive('铁匠村', '炉火未熄，出发前先打造装备', 'gold', () => this.act((g) => g.dismissResult()), 1100)
   }
 
@@ -788,7 +783,6 @@ export class Controller {
     const run = this.state.value.run
     if (!run || run.battle || run.event) return
     if (!reachableNodes(run.route, run.cursor).some((n) => n.id === nodeId)) return
-    this.click()
     this.picking.value = this.picking.value === nodeId ? null : nodeId
   }
 
@@ -798,7 +792,6 @@ export class Controller {
     if (!run || this.busy.value || this.dying.value) return
     if (run.battle || run.event) return
     if (!reachableNodes(run.route, run.cursor).some((n) => n.id === nodeId)) return
-    this.click()
     this.picking.value = null
     this.act((g) => g.moveTo(nodeId))
   }
@@ -806,14 +799,12 @@ export class Controller {
   buyWare(index: number): void {
     const run = this.state.value.run
     if (!run?.event || this.busy.value) return
-    this.click()
     this.act((g) => g.buyWare(index))
   }
 
   leaveEvent(): void {
     const run = this.state.value.run
     if (!run?.event || this.busy.value) return
-    this.click()
     this.act((g) => g.leaveEvent())
   }
 
@@ -831,7 +822,6 @@ export class Controller {
     if (!b || this.busy.value) return
     const card = b.hand.find((h) => h.uid === cardUid)
     if (!card || !card.playable) return
-    this.click()
     if (card.targeted && b.enemies.length > 1) {
       // Pressing the same card again puts it back down.
       this.selecting.value = this.selecting.value === cardUid ? null : cardUid
@@ -860,7 +850,6 @@ export class Controller {
     if (!b || this.busy.value) return
     const card = b.hand[n - 1]
     if (!card || !card.playable) return
-    this.click()
     if (card.targeted && b.enemies.length > 1) {
       this.selecting.value = this.selecting.value === card.uid ? null : card.uid
       return
@@ -873,7 +862,6 @@ export class Controller {
   endBattleTurn(): void {
     const run = this.state.value.run
     if (!run?.battle || this.busy.value) return
-    this.click()
     this.selecting.value = null
     this.act((g) => g.endBattleTurn())
   }
@@ -886,7 +874,6 @@ export class Controller {
   abandonRun(): void {
     const { run, pending } = this.state.value
     if (this.busy.value || this.dying.value || pending || run?.status !== 'active' || run.player.hp <= 0) return
-    this.click()
     void this.arrive('返回铁匠村', '已放弃本次远征，未带回战利品', 'dark', () => this.act(g => g.abandonRun()), 800)
   }
 
@@ -895,7 +882,6 @@ export class Controller {
     if (this.busy.value) return
     const run = this.state.value.run
     if (!run || run.status !== 'active' || this.state.value.pending) return
-    this.click()
     if (run.battle || run.event) {
       this.act((g) => g.scroll())
       return
@@ -913,7 +899,6 @@ export class Controller {
   }
 
   cancelScroll(): void {
-    this.click()
     this.askScroll.value = false
   }
 

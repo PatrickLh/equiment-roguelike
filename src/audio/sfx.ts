@@ -1,4 +1,5 @@
-// Every sound is synthesised with Web Audio at play time: no audio files.
+import { blendLoop, captureTail } from './loop'
+// Web Audio mixes streamed-in scores, synthesised effects and fallback patterns.
 export type Sfx =
   | 'click'
   | 'hit'
@@ -68,7 +69,13 @@ interface NoiseSpec {
 type Recipe = { tones?: ToneSpec[]; noise?: NoiseSpec[] }
 
 const RECIPES: Record<Sfx, Recipe> = {
-  click: { tones: [{ freq: 540, type: 'square', dur: 0.04, vol: 0.08 }] },
+  click: {
+    noise: [{ dur: .024, vol: .085, filter: 2600, filterTo: 950 }],
+    tones: [
+      { freq: 820, to: 610, type: 'triangle', dur: .055, vol: .16 },
+      { freq: 1230, type: 'sine', dur: .085, vol: .045, delay: .009 },
+    ],
+  },
   hit: { noise: [{ dur: 0.07, vol: 0.32, filter: 1800 }], tones: [{ freq: 150, to: 70, type: 'square', dur: 0.08, vol: 0.2 }] },
   crit: {
     noise: [{ dur: 0.12, vol: 0.45, filter: 2600 }],
@@ -241,6 +248,11 @@ export class AudioEngine {
   private timer: number | null = null
   private step = 0
   private track: string = 'title'
+  private phase = 0
+  private ended?: () => void
+  private originalTail?: Float32Array[]
+  private startedAt = 0
+  private envelope?: GainNode
   private player?: AudioBufferSourceNode
   private loading?: AbortController
   private terrain: 'forest' | 'mine' = 'forest'
@@ -333,8 +345,26 @@ export class AudioEngine {
     for (const noise of recipe.noise ?? []) this.burst(ctx, master, { ...noise, delay: delay + (noise.delay ?? 0) })
   }
 
-  music(mode: MusicMode, terrain: 'forest' | 'mine' = 'forest', track: string = mode): void {
-    if (track === this.track && mode === this.mode && (mode !== 'boss' || this.terrain === terrain)) return
+  music(mode: MusicMode, terrain: 'forest' | 'mine' = 'forest', track: string = mode, phase = 0, ended?: () => void): void {
+    if (track === this.track && mode === this.mode && (mode !== 'boss' || this.terrain === terrain)) {
+      if (phase > this.phase) {
+        this.phase = phase
+        const buffer = this.player?.buffer
+        if (buffer && this.ctx && this.musicBus) {
+          const loop = this.player!.loopStart
+          const elapsed = this.ctx.currentTime - this.startedAt
+          const position = elapsed < buffer.duration ? elapsed :
+            loop + (elapsed - buffer.duration) % (buffer.duration - loop)
+          // Keep a naturally reached climax, but rebuild its matching loop seam.
+          const offset = Math.max(position, this.phaseOffset(buffer))
+          this.startScore(this.ctx, this.musicBus, buffer, offset > buffer.duration - 3 ? this.phaseOffset(buffer) : offset)
+        }
+      }
+      return
+    }
+    this.phase = phase
+    this.ended = ended
+    this.originalTail = undefined
     this.track = track
     this.loading?.abort()
     this.loading = undefined
@@ -358,28 +388,59 @@ export class AudioEngine {
     if (mode !== 'off') this.schedule()
   }
 
+  private phaseOffset(buffer: AudioBuffer) {
+    return buffer.duration * [0, .5, .75][this.phase]
+  }
+
+  private startScore(ctx: AudioContext, bus: GainNode, buffer: AudioBuffer, offset = this.phaseOffset(buffer)) {
+    const now = ctx.currentTime
+    if (this.player) {
+      this.envelope?.gain.setTargetAtTime(0, now, .09)
+      this.player.stop(now + .55)
+    }
+    const source = ctx.createBufferSource()
+    source.loop = !this.ended
+    if (source.loop) {
+      this.originalTail ??= captureTail(buffer)
+      source.loopStart = blendLoop(buffer, this.originalTail, this.phaseOffset(buffer))
+    }
+    source.buffer = buffer
+    const fade = this.envelope = ctx.createGain()
+    fade.gain.value = 0
+    fade.gain.setTargetAtTime(.65, now, this.ended ? .04 : .18)
+    source.connect(fade)
+    fade.connect(bus)
+    source.onended = () => {
+      source.disconnect()
+      fade.disconnect()
+      if (this.player !== source) return
+      this.player = undefined
+      this.ended?.()
+    }
+    this.startedAt = now - offset
+    source.start(now, offset)
+    this.player = source
+  }
+
   private async playTrack(ctx: AudioContext, bus: GainNode) {
-    if (!ctx.decodeAudioData || this.mode === 'boss') return
+    if (!ctx.decodeAudioData) return
     const request = this.loading = new AbortController()
+    const timeout = window.setTimeout(() => request.abort(), this.ended ? 3500 : 15000)
     try {
-      const url = import.meta.env.BASE_URL + 'music/' + this.track + '.m4a'
+      const url = import.meta.env.BASE_URL + 'music/score/' + this.track + '.m4a?v=2'
       const response = await fetch(url, { signal: request.signal })
       if (!response.ok) return
       const buffer = await ctx.decodeAudioData(await response.arrayBuffer())
       if (request.signal.aborted || bus !== this.musicBus) return
-      const source = ctx.createBufferSource()
-      source.buffer = buffer
-      source.loop = true
-      const fade = ctx.createGain()
-      fade.gain.value = 0
-      fade.gain.setTargetAtTime(.65, ctx.currentTime, .25)
-      source.connect(fade)
-      fade.connect(bus)
-      source.start()
-      this.player = source
-    } catch { /* Keep the procedural score if the network or codec fails. */ }
+      this.originalTail = undefined
+      this.startScore(ctx, bus, buffer)
+    } catch { /* The procedural score covers network or codec failure. */ }
     finally {
-      if (this.loading === request) this.loading = undefined
+      window.clearTimeout(timeout)
+      if (this.loading === request) {
+        this.loading = undefined
+        if (!this.player) this.ended?.()
+      }
     }
   }
 

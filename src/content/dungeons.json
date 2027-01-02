@@ -27,6 +27,7 @@
     "firstChoice": ["wooden_staff", "iron_sword"],
     "clearGold": 40,
     "music": "forest",
+    "bossMusic": "forest_boss",
     "theme": "forest"
   },
   {
@@ -57,6 +58,7 @@
     "firstChoice": ["mystic_staff", "mithril_sword"],
     "clearGold": 80,
     "music": "mine",
+    "bossMusic": "mine_boss",
     "theme": "mine"
   }
 ]

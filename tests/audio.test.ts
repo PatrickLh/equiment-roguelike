@@ -55,6 +55,16 @@ describe('scene audio', () => {
     state = 'running'
     expect(gains.slice(1, 4).map(g => g.value)).toEqual([0.2, 0.85, 0])
     starts.mockClear()
+    audio.play('click')
+    expect(starts.mock.calls).toEqual([[0], [.009], [0]])
+    starts.mockClear()
+    audio.setMuted(true)
+    audio.play('click')
+    audio.setMuted(false)
+    audio.setHidden(true)
+    audio.play('click')
+    audio.setHidden(false)
+    expect(starts).not.toHaveBeenCalled()
     audio.play('hit', 156)
     expect(starts.mock.calls).toEqual([[.156], [.156]])
     starts.mockClear()
@@ -89,4 +99,43 @@ describe('scene audio', () => {
       expect(vi.getTimerCount()).toBe(mode === 'off' ? 0 : 1)
     }
   })
+})
+
+it('reuses boss audio across phases and ignores interrupted victory callbacks', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('window', globalThis)
+  const fetchTrack = vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(4) }))
+  vi.stubGlobal('fetch', fetchTrack)
+  const source = () => ({ context: { currentTime: 0 }, connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn(),
+    loop: false, loopStart: 0, onended: () => {} })
+  const tracks: ReturnType<typeof source>[] = []
+  vi.stubGlobal('AudioContext', class {
+    currentTime = 0
+    sampleRate = 100
+    state = 'running'
+    createGain() { return { ...source(), gain: { value: 0, setTargetAtTime: vi.fn() } } }
+    createBuffer() { return { getChannelData: () => new Float32Array(100) } }
+    createBufferSource() { const s = source(); tracks.push(s); return s }
+    async decodeAudioData() { return { duration: 120, length:1200, sampleRate:10, numberOfChannels:1, getChannelData: () => new Float32Array(1200) } }
+  })
+  const audio = new AudioEngine()
+  audio.setLevels({ ...defaultLevels, ambience: 0 })
+  audio.music('boss','forest','forest_boss')
+  audio.unlock()
+  await vi.advanceTimersByTimeAsync(1)
+  for (const phase of [1,1,2]) audio.music('boss','forest','forest_boss',phase)
+  expect(fetchTrack).toHaveBeenCalledTimes(1)
+  expect(tracks.map(s => s.loopStart)).toEqual([3,63,93])
+  expect(tracks.map(s => s.start.mock.calls[0][1])).toEqual([0,60,90])
+  expect(tracks.every(s => s.loop)).toBe(true)
+  const resume = vi.fn()
+  audio.music('forest','forest','victory',0,resume)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(tracks[3].loop).toBe(false)
+  audio.music('mine','mine','defeat',0,resume)
+  tracks[3].onended()
+  expect(resume).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  tracks[4].onended()
+  expect(resume).toHaveBeenCalledTimes(1)
 })

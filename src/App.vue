@@ -23,7 +23,7 @@ const shown = computed(() => (screen.value === 'dungeon' ? toasts.value.filter((
 
 // Class methods lose their `this` when handed to addEventListener, so go through arrows.
 const unlock = (): void => c.unlock()
-const gestures = ['pointerup', 'touchend', 'click'] as const
+const gestures = ['pointerup', 'touchend'] as const
 
 // Fetch only the upcoming scene's artwork while its transition is playing.
 watch(() => overlay.on, showing => {
@@ -34,6 +34,14 @@ watch(() => overlay.on, showing => {
     : c.v.blueprints
   warmSprites(ids)
 })
+
+// Capture before Vue handlers replace the button or stop propagation.
+// Native click covers touch, mouse and keyboard activation exactly once.
+function onClick(event: MouseEvent): void {
+  unlock()
+  const button = event.target instanceof Element && event.target.closest('button, [role="button"], summary')
+  if (button && !button.matches(':disabled, [aria-disabled="true"]')) c.audio.play('click')
+}
 
 function onKey(e: KeyboardEvent): void {
   c.unlock()
@@ -51,6 +59,7 @@ onMounted(() => {
   document.addEventListener('visibilitychange', visibility)
   window.addEventListener('pageshow', visibility)
   for (const gesture of gestures) window.addEventListener(gesture, unlock, { passive:true, capture:true })
+  window.addEventListener('click', onClick, true)
   window.addEventListener('keydown', onKey)
 })
 
@@ -58,6 +67,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', visibility)
   window.removeEventListener('pageshow', visibility)
   for (const gesture of gestures) window.removeEventListener(gesture, unlock, true)
+  window.removeEventListener('click', onClick, true)
   window.removeEventListener('keydown', onKey)
 })
 </script>

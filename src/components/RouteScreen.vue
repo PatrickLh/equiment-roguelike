@@ -738,7 +738,9 @@ function onKey(e: KeyboardEvent): void {
   justify-content: space-between;
   pointer-events: none;
 }
-.hud button {
+/* UtilBar buttons live inside a child component. Keep gaps draggable. */
+.hud button,
+.hud :deep(.util button) {
   pointer-events: auto;
 }
 .top {

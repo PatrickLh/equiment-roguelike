@@ -15,11 +15,15 @@ const day = ref(localDay())
 const clock = window.setInterval(() => day.value = localDay(), 1000)
 onUnmounted(() => clearInterval(clock))
 const receipt = ref<ReturnType<typeof c.sweep>>()
+const choices = ref<HTMLDialogElement>()
 const summary = ref<HTMLDialogElement>()
 function raid(id: string, count: number) {
   day.value = localDay()
   receipt.value = c.sweep(id, count)
-  if (receipt.value) summary.value?.showModal()
+  if (receipt.value) {
+    choices.value?.close()
+    summary.value?.showModal()
+  }
 }
 const destination = ref(0)
 const page = ref(0)
@@ -112,11 +116,6 @@ const cards = computed(() =>
         </nav>
         <div v-if="k.unlocked" :key="page" class="facts scroll">
         <section v-if="page === 0">
-          <div v-if="k.cleared" class="raid">
-            <small>今日扫荡 {{ k.left }}/5 · 零点重置 · 金币与材料约 80%</small>
-            <button :disabled="busy || !k.left" @click="raid(k.d.id,1)">扫荡一次</button>
-            <button class="primary" :disabled="busy || !k.left" @click="raid(k.d.id,k.left)">全部扫荡 ×{{ k.left }}</button>
-          </div>
           <h3 class="section-title">出发评估 · {{ k.rec.every(r => r.ok) ? '达到推荐' : '建议补强' }}</h3>
           <ul class="rec">
             <li v-for="r in k.rec" :key="r.label">
@@ -191,13 +190,28 @@ const cards = computed(() =>
 
         </div>
         <p v-else class="locked">通关「{{ k.prevName }}」后解锁。</p>
-        <button class="btn primary lg go" :disabled="!k.unlocked || busy" @click="c.enterDungeon(k.d.id)">
-          {{ k.unlocked ? '启程' : '未解锁' }}
-        </button>
+        <div class="depart-actions">
+          <button v-if="k.cleared" class="btn sweep-open" :disabled="busy || !k.left" @click="choices?.showModal()">
+            {{ k.left ? '扫荡 ' + k.left + '/5' : '今日已扫荡' }}
+          </button>
+          <button class="btn primary lg go" :disabled="!k.unlocked || busy" @click="c.enterDungeon(k.d.id)">
+            {{ k.unlocked ? '启程' : '未解锁' }}
+          </button>
+        </div>
       </div>
     </article>
   </div>
   <Teleport to="body">
+    <dialog ref="choices" class="rewards" aria-label="选择扫荡次数">
+      <h2>{{ cards[destination].d.name }} · 扫荡</h2>
+      <p>今日剩余 {{ cards[destination].left }}/5 次，零点重置。</p>
+      <p>获得约 80% 的通关金币和材料。</p>
+      <div class="raid">
+        <button class="btn" :disabled="busy || !cards[destination].left" @click="raid(cards[destination].d.id, 1)">扫荡一次</button>
+        <button class="btn primary" :disabled="busy || !cards[destination].left" @click="raid(cards[destination].d.id, cards[destination].left)">全部扫荡 ×{{ cards[destination].left }}</button>
+      </div>
+      <button class="btn ghost" @click="choices?.close()">取消</button>
+    </dialog>
     <dialog ref="summary" class="rewards">
       <template v-if="receipt">
         <h2>{{ receipt.name }} · 扫荡 ×{{ receipt.count }}</h2>
@@ -241,7 +255,9 @@ button[aria-pressed=true],button[aria-pressed]:hover { background:var(--selectio
 .bps small { display:block; }
 .reward { margin-top:1rem; padding-top:.75rem; border-top:1px solid #e3cf9955; font-size:.93rem; }
 .prize { display:inline-flex; vertical-align:middle; gap:.2rem; }
-.go { grid-row:3; }
+.depart-actions { grid-row:3; display:flex; gap:.6rem; }
+.depart-actions .btn { flex:1; min-width:0; min-height:44px; padding-inline:.4rem; white-space:nowrap; }
+.sweep-open { color:#ffe3a4; border:1px solid #c7a674; background:#392d20dc; }
 .locked { align-self:center; grid-row:2; text-align:center; }
 @media(max-width:760px) {
   .depart { gap:.4rem; }
@@ -271,7 +287,7 @@ button[aria-pressed=true],button[aria-pressed]:hover { background:var(--selectio
 
 <style scoped>
 .raid { display:grid; grid-template-columns:1fr 1fr; gap:.45rem; margin-bottom:.8rem; }
-.raid small { grid-column:1/-1; color:#eed6a7; }
+.raid .btn { padding-inline:.25rem; min-height:44px; }
 .rewards { margin:auto; padding:1.5rem; color:#fff3d6; background:#211b1af7; border:1px solid #c4a678; width:min(90vw,25rem); max-height:85dvh; }
 .rewards::backdrop { background:#09070b99; }
 .rewards p { display:flex; align-items:center; gap:.6rem; padding:.45rem; border-bottom:1px solid #c4a67855; }
