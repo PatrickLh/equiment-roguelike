@@ -240,6 +240,9 @@ export class AudioEngine {
   private noiseBuffer: AudioBuffer | null = null
   private timer: number | null = null
   private step = 0
+  private track: string = 'title'
+  private player?: AudioBufferSourceNode
+  private loading?: AbortController
   private terrain: 'forest' | 'mine' = 'forest'
   private nextWind = 0
   private nextDetail = 0
@@ -330,8 +333,13 @@ export class AudioEngine {
     for (const noise of recipe.noise ?? []) this.burst(ctx, master, { ...noise, delay: delay + (noise.delay ?? 0) })
   }
 
-  music(mode: MusicMode, terrain: 'forest' | 'mine' = 'forest'): void {
-    if (mode === this.mode && (mode !== 'boss' || this.terrain === terrain)) return
+  music(mode: MusicMode, terrain: 'forest' | 'mine' = 'forest', track: string = mode): void {
+    if (track === this.track && mode === this.mode && (mode !== 'boss' || this.terrain === terrain)) return
+    this.track = track
+    this.loading?.abort()
+    this.loading = undefined
+    if (this.player) this.player.stop(this.player.context.currentTime + .85)
+    this.player = undefined
     this.terrain = terrain
     this.nextWind = this.nextDetail = this.nextRumble = 0
     this.mode = mode
@@ -350,6 +358,31 @@ export class AudioEngine {
     if (mode !== 'off') this.schedule()
   }
 
+  private async playTrack(ctx: AudioContext, bus: GainNode) {
+    if (!ctx.decodeAudioData || this.mode === 'boss') return
+    const request = this.loading = new AbortController()
+    try {
+      const url = import.meta.env.BASE_URL + 'music/' + this.track + '.m4a'
+      const response = await fetch(url, { signal: request.signal })
+      if (!response.ok) return
+      const buffer = await ctx.decodeAudioData(await response.arrayBuffer())
+      if (request.signal.aborted || bus !== this.musicBus) return
+      const source = ctx.createBufferSource()
+      source.buffer = buffer
+      source.loop = true
+      const fade = ctx.createGain()
+      fade.gain.value = 0
+      fade.gain.setTargetAtTime(.65, ctx.currentTime, .25)
+      source.connect(fade)
+      fade.connect(bus)
+      source.start()
+      this.player = source
+    } catch { /* Keep the procedural score if the network or codec fails. */ }
+    finally {
+      if (this.loading === request) this.loading = undefined
+    }
+  }
+
   private schedule(): void {
     if (!this.ctx || !this.buses || this.mode === 'off') return
     const ctx = this.ctx
@@ -361,6 +394,8 @@ export class AudioEngine {
       return bus
     }
     this.musicBus = fadeIn(this.buses.music)
+    this.player = undefined
+    void this.playTrack(ctx, this.musicBus)
     this.ambience = fadeIn(this.buses.ambience)
     const pattern = PATTERNS[this.mode]
     this.stepOnce(pattern)
@@ -411,7 +446,7 @@ export class AudioEngine {
     this.environment(ctx)
     const i = this.step % 16
     this.step++
-    if (!this.levels.music) return
+    if (this.loading || this.player || !this.levels.music) return
     const stepDur = 60 / pattern.bpm / 4
     const at = ctx.currentTime + 0.04
     const lead = pattern.lead[i]

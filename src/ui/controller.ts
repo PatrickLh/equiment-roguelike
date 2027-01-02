@@ -561,7 +561,9 @@ export class Controller {
       if (run && run.status === 'active') mode = run.battle?.from === 'boss' ? 'boss' : run.dungeon === 'old_mine' ? 'mine' : 'forest'
       else if (st.pending?.type !== 'salvage' && st.lastResult?.outcome !== 'dead') mode = 'village'
     }
-    this.audio.music(mode, run?.dungeon === 'old_mine' ? 'mine' : 'forest')
+    const dungeon = run && DUNGEONS[run.dungeon]
+    const track = dungeon && (mode === 'mine' || mode === 'forest') ? dungeon.music ?? dungeon.id : mode
+    this.audio.music(mode, dungeon?.theme === 'mine' ? 'mine' : 'forest', track)
   }
 
   private click(): void {
@@ -596,10 +598,26 @@ export class Controller {
     this.audio.unlock()
   }
 
+  sweep(id: string, count: number) {
+    if (this.busy.value || this.screen.value !== 'village') return null
+    const result = this.game.sweep(id, count)
+    if (result) {
+      this.click()
+      this.publish()
+    }
+    return result
+  }
+
+  guideDone(step: string) {
+    this.game.st.village.guide?.push(step)
+    this.publish()
+  }
+
   startNew(): void {
     this.click()
     this.tab.value = 'home'
     this.game = Game.newGame(freshSeed())
+    this.game.st.village.guide = []
     this.notes.value = []
     this.lastCraft.value = null
     this.started.value = true

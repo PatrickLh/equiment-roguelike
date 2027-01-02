@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { DUNGEONS } from './core/data'
 import { warmSprites } from './ui/atlas'
+import Guide from './components/Guide.vue'
 import BattleEffects from './components/BattleEffects.vue'
 import WorldScene from './components/WorldScene.vue'
 import HelpModal from './components/HelpModal.vue'
@@ -65,6 +66,7 @@ onBeforeUnmount(() => {
   <WorldScene v-if="screen !== 'dungeon'" />
   <div v-if="screen !== 'dungeon'" class="shade" />
   <main class="stage">
+    <Guide />
     <TitleScreen v-if="screen === 'title'" />
     <VillageScreen v-else-if="screen === 'village'" />
     <RouteScreen v-else-if="screen === 'dungeon'" />

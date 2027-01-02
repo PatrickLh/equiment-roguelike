@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { localDay, remaining } from '../../core/sweep'
+import { materialName } from '../../core/data'
+import { computed, ref, onUnmounted } from 'vue'
 import { routeLayers } from '../../core/route'
 import { BLUEPRINTS, DUNGEON_LIST, MONSTERS, SKILLS } from '../../core/data'
 import { MAX_ACTIVE_SKILLS, POTION_CAP, SCROLL_CAP } from '../../core/formulas'
@@ -9,6 +11,16 @@ import { blueprintIcon, crownIcon, itemIcon, materialIcon, monsterIcon, skillIco
 import { STAT_NAMES, blueprintName, dungeonMaterials, dungeonMonsters, statIcon, tierName } from '../../ui/format'
 import { useController } from '../../ui/use'
 
+const day = ref(localDay())
+const clock = window.setInterval(() => day.value = localDay(), 1000)
+onUnmounted(() => clearInterval(clock))
+const receipt = ref<ReturnType<typeof c.sweep>>()
+const summary = ref<HTMLDialogElement>()
+function raid(id: string, count: number) {
+  day.value = localDay()
+  receipt.value = c.sweep(id, count)
+  if (receipt.value) summary.value?.showModal()
+}
 const destination = ref(0)
 const page = ref(0)
 const pages = ['整备', '敌情', '材料', '图纸']
@@ -52,6 +64,7 @@ const cards = computed(() =>
       unlocked: v.unlocked.includes(d.id),
       prevName: DUNGEON_LIST[i - 1]?.name ?? '',
       nextName: DUNGEON_LIST[i + 1]?.name ?? '',
+      left: remaining(v,d.id,day.value),
       cleared: v.cleared.includes(d.id),
       bossSlain: v.bossKilled.includes(d.id),
       monsters: dungeonMonsters(d).map((m) => ({ name: m.name, icon: monsterIcon(m.id), kind: m.kind })),
@@ -99,6 +112,11 @@ const cards = computed(() =>
         </nav>
         <div v-if="k.unlocked" :key="page" class="facts scroll">
         <section v-if="page === 0">
+          <div v-if="k.cleared" class="raid">
+            <small>今日扫荡 {{ k.left }}/5 · 零点重置 · 金币与材料约 80%</small>
+            <button :disabled="busy || !k.left" @click="raid(k.d.id,1)">扫荡一次</button>
+            <button class="primary" :disabled="busy || !k.left" @click="raid(k.d.id,k.left)">全部扫荡 ×{{ k.left }}</button>
+          </div>
           <h3 class="section-title">出发评估 · {{ k.rec.every(r => r.ok) ? '达到推荐' : '建议补强' }}</h3>
           <ul class="rec">
             <li v-for="r in k.rec" :key="r.label">
@@ -179,6 +197,16 @@ const cards = computed(() =>
       </div>
     </article>
   </div>
+  <Teleport to="body">
+    <dialog ref="summary" class="rewards">
+      <template v-if="receipt">
+        <h2>{{ receipt.name }} · 扫荡 ×{{ receipt.count }}</h2>
+        <p>金币 +{{ receipt.gold }}</p>
+        <p v-for="(n,id) in receipt.materials" :key="id"><img class="px s24" :src="materialIcon(String(id))" alt="">{{ materialName(String(id)) }} ×{{ n }}</p>
+        <button class="primary" @click="summary?.close()">已入库 · 确认</button>
+      </template>
+    </dialog>
+  </Teleport>
 </template>
 <style scoped>
 .depart { height:100%; display:grid; grid-template-rows:auto minmax(0,1fr); gap:1rem; }
@@ -239,4 +267,13 @@ button[aria-pressed=true],button[aria-pressed]:hover { background:var(--selectio
   .rec li,.bps li,.loot li,.cast li { padding:.25rem 0; }
   .kit.panel,.reward { margin-top:.5rem; }
 }
+</style>
+
+<style scoped>
+.raid { display:grid; grid-template-columns:1fr 1fr; gap:.45rem; margin-bottom:.8rem; }
+.raid small { grid-column:1/-1; color:#eed6a7; }
+.rewards { margin:auto; padding:1.5rem; color:#fff3d6; background:#211b1af7; border:1px solid #c4a678; width:min(90vw,25rem); max-height:85dvh; }
+.rewards::backdrop { background:#09070b99; }
+.rewards p { display:flex; align-items:center; gap:.6rem; padding:.45rem; border-bottom:1px solid #c4a67855; }
+.rewards button { width:100%; margin-top:1rem; }
 </style>

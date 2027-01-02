@@ -130,6 +130,7 @@ export interface DungeonDef {
   floorItems: { id: string; weight: number }[]
   firstChoice: string[]
   clearGold: number
+  music?: string
   theme: string
 }
 
@@ -333,6 +334,8 @@ export interface RunState {
 }
 
 export interface VillageState {
+  guide?: string[]
+  sweeps?: Record<string,{ day:number; used:number }>
   gold: number
   bag: Record<string, number>
   blueprints: string[]

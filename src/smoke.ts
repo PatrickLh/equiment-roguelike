@@ -143,6 +143,36 @@ async function run(): Promise<void> {
   }
   c.startNew()
   await waitIdle()
+  if (params.has('guide')) {
+    const press = async (selector: string) => {
+      const button = document.querySelector<HTMLButtonElement>(selector)
+      if (!button || button.disabled || !button.offsetWidth) throw new Error('Unavailable ' + selector)
+      button.click()
+      await sleep(350)
+    }
+    await press('.mentor[open] .primary')
+    await press('.mentor[open] .primary')
+    c.v.cleared.push('mist_forest')
+    c.state.value = { ...c.state.value }
+    await nextTick()
+    await press('.raid button')
+    await press('.rewards[open] button')
+    await press('.raid .primary')
+    if (!document.querySelector('.rewards[open]')?.textContent?.includes('×4')) throw new Error('Batch failed')
+    const ctx = new AudioContext()
+    for (const name of ['title','village','forest','mine']) {
+      const data = await (await fetch('/music/' + name + '.m4a')).arrayBuffer()
+      const track = await ctx.decodeAudioData(data)
+      if (track.duration < 58 || track.duration > 60) throw new Error('Duration ' + name)
+    }
+    await ctx.close()
+    const result = document.createElement("div")
+    result.id = "smoke-result"
+    document.body.appendChild(result)
+    result.textContent = 'SMOKE-OK guide, single and batch sweeps, four tracks decoded'
+    return
+  }
+  c.guideDone('skip')
   if (measure) await measureScreen('village')
 
   if (params.has('forge')) {

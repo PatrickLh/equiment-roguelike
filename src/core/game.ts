@@ -1,3 +1,4 @@
+import { localDay, sweep } from './sweep'
 import { BLUEPRINTS, DUNGEON_LIST } from './data'
 import type { Ctx } from './ctx'
 import type { BlueprintDef } from './types'
@@ -79,6 +80,10 @@ export class Game {
     )
     g.st.nextUid = 3
     return g
+  }
+
+  sweep(id: string, count: number, day = localDay()) {
+    return sweep(this.st, this.rng, id, count, day)
   }
 
   serialize(): string {
